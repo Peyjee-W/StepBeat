@@ -531,9 +531,12 @@ class WorkoutEngine(
                             }
                         }
 
-                        // 2.5 随步模式下实时给出平地/下楼屏蔽提示，且停止爬楼 3 秒后实时 SPM 回落为 0
+                        // 2.5 随步模式下实时给出拐弯平台/平地/下楼过滤提示，且停止爬楼后实时 SPM 回落为 0
                         if (s.pacingMode == PacingMode.STEP_DRIVEN && sensor.hasBarometer) {
                             when (sensor.motionState) {
+                                ClimbMotionState.LANDING_TURN -> {
+                                    showSmartBanner("↩️ 楼梯间拐弯平台（已自动过滤平地转弯步数）", nextElapsed + 2)
+                                }
                                 ClimbMotionState.FLAT_WALKING -> {
                                     showSmartBanner("🚶 平地行走中（已自动过滤，开始上楼即打拍）", nextElapsed + 2)
                                 }

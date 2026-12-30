@@ -360,7 +360,7 @@ fun SettingsScreen(
                         )
                     }
                     Text(
-                        text = "步态状态：${if (sensorSnapshot.isWalking) "迈步中 · 实测 ${sensorSnapshot.actualSpm} SPM" else "静止（原地模拟晃动手机可触发步态计数）"}",
+                        text = "姿态判定：${sensorSnapshot.motionState.label} · 实测 ${sensorSnapshot.actualSpm} SPM · 拐弯 ${sensorSnapshot.turnAngleDeg.toInt()}°",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.inkBlack,
                     )

@@ -16,8 +16,8 @@ android {
         applicationId = "com.stepbeat.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "3.5.1"
+        versionCode = 14
+        versionName = "3.6.0"
 
         vectorDrawables {
             useSupportLibrary = true

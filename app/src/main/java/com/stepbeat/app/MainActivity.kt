@@ -195,11 +195,18 @@ private fun StepBeatAppRoot(
     var helmetUnlockedLocal by remember { mutableStateOf(eventPrefs.getBoolean("astronaut_helmet_unlocked", false)) }
     var weekendEvent by remember { mutableStateOf<WeekendClimbStatusResp?>(null) }
 
-    // 应用版本更新提示状态
+    // 应用版本更新提示状态 + 铃铛未读红点持久化（点击后切页/重启不再重复亮起，直到新版本到来）
     val currentAppVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
+    val currentVersionChangelog = remember {
+        "• 优化长楼栋名防超框与首页搭子入口防挤压；\n• 新增地点支持在切换抽屉中直接编辑与删除；\n• 铃铛红点阅读后持久消隐，每次更新同步展示版本动态；\n• 包含微零食换算、每10秒强度图、彩蛋徽章、年度热力图与周末全服共爬。"
+    }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var hasAutoCheckedUpdate by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var lastReadInstalledVer by remember { mutableStateOf(eventPrefs.getString("last_read_installed_ver", "") ?: "") }
+    var lastReadRemoteVer by remember { mutableStateOf(eventPrefs.getString("last_read_remote_ver", "") ?: "") }
+    val hasUnreadBellNotice = (lastReadInstalledVer != currentAppVersion) ||
+        (pendingUpdateInfo != null && lastReadRemoteVer != pendingUpdateInfo?.latestVersion)
 
     fun openUpdateDownload(target: AppUpdateInfo) {
         runCatching {
@@ -535,6 +542,18 @@ private fun StepBeatAppRoot(
                     latestBuddyNudge = latestBuddyNudge,
                     weekendEvent = weekendEvent,
                     pendingUpdateInfo = pendingUpdateInfo,
+                    hasUnreadNotice = hasUnreadBellNotice,
+                    currentAppVersion = currentAppVersion,
+                    currentVersionChangelog = currentVersionChangelog,
+                    onMarkNoticeRead = {
+                        lastReadInstalledVer = currentAppVersion
+                        val remoteVer = pendingUpdateInfo?.latestVersion ?: lastReadRemoteVer
+                        lastReadRemoteVer = remoteVer
+                        eventPrefs.edit()
+                            .putString("last_read_installed_ver", currentAppVersion)
+                            .putString("last_read_remote_ver", remoteVer)
+                            .apply()
+                    },
                     onDownloadAppUpdate = { openUpdateDownload(it) },
                     onOpenPetTerrarium = { navController.navigate(ROUTE_PET) },
                     onOpenBuddyHub = {
@@ -1118,6 +1137,38 @@ private fun StepBeatAppRoot(
                     Toast.makeText(context, "已切换场地「${b.name}」（${b.stepsPerFloor}阶/层）", Toast.LENGTH_SHORT).show()
                 }
             },
+            onRequestCurrentPlace = { cb ->
+                if (container.locationHelper.hasLocationPermission()) {
+                    scope.launch { cb(container.locationHelper.fetchCurrentPlace(includeGeocode = true)) }
+                } else {
+                    pendingPlaceCallback = cb
+                    locationPermissionLauncher.launch(
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                    )
+                }
+            },
+            onSaveBuilding = { name, floors, steps, height, lat, lng, ssid, existing ->
+                scope.launch {
+                    container.repository.saveBuilding(
+                        name = name,
+                        totalFloors = floors,
+                        stepsPerFloor = steps,
+                        stepHeightCm = height,
+                        latitude = lat,
+                        longitude = lng,
+                        wifiSsid = ssid,
+                        existing = existing,
+                        setAsDefault = existing?.isDefault == true || existing == null,
+                        preferencesStore = container.preferencesStore,
+                    )
+                }
+            },
+            onDeleteBuilding = { id ->
+                scope.launch {
+                    container.repository.deleteBuilding(id)
+                    Toast.makeText(context, "已删除该爬楼地点", Toast.LENGTH_SHORT).show()
+                }
+            },
             onManageBuildings = { navController.navigate(ROUTE_BUILDINGS) },
             onDismiss = { showBuildingPicker = false },
         )
@@ -1165,6 +1216,10 @@ private fun StepBeatAppRoot(
             onStartWithoutLocation = {
                 pendingLaunch = null
                 startWorkoutImmediately(spec, null)
+            },
+            onManageBuildings = {
+                pendingLaunch = null
+                navController.navigate(ROUTE_BUILDINGS)
             },
             onDismiss = { pendingLaunch = null },
         )

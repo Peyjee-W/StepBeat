@@ -84,6 +84,10 @@ fun HomeScreen(
     latestBuddyNudge: String? = null,
     weekendEvent: WeekendClimbStatusResp? = null,
     pendingUpdateInfo: AppUpdateInfo? = null,
+    hasUnreadNotice: Boolean = false,
+    currentAppVersion: String = "3.2.1",
+    currentVersionChangelog: String = "",
+    onMarkNoticeRead: () -> Unit = {},
     onDownloadAppUpdate: (AppUpdateInfo) -> Unit = {},
     onOpenPetTerrarium: () -> Unit,
     onOpenBuddyHub: () -> Unit,
@@ -98,7 +102,6 @@ fun HomeScreen(
     val colors = StepBeatTheme.colors
     var selectedCategory by remember { mutableStateOf(HomeCategory.ALL) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
-    var hasUnreadNotice by remember { mutableStateOf(true) }
 
     Column(
         modifier = Modifier
@@ -151,7 +154,7 @@ fun HomeScreen(
                         .size(46.dp)
                         .clip(CircleShape)
                         .clickable {
-                            hasUnreadNotice = false
+                            onMarkNoticeRead()
                             showNotificationsDialog = true
                         },
                 ) {
@@ -164,7 +167,7 @@ fun HomeScreen(
                         )
                     }
                 }
-                if (hasUnreadNotice || sessionState.isActiveSession || pendingUpdateInfo != null) {
+                if (hasUnreadNotice || sessionState.isActiveSession) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -179,7 +182,7 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // 1.5 当前场地快速切换胶囊 + 爬楼搭子联机入口
+        // 1.5 当前场地快速切换胶囊 + 爬楼搭子联机入口（长地名自动省略，永不挤压右侧搭子入口）
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -190,6 +193,7 @@ fun HomeScreen(
                 color = StepBeatPalette.CardSurface,
                 border = BorderStroke(1.dp, colors.cardBorder),
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .clip(StepBeatRadii.Pill)
                     .clickable(onClick = onOpenBuildingPicker),
             ) {
@@ -198,9 +202,11 @@ fun HomeScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.inkBlack,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                 )
             }
+            Spacer(modifier = Modifier.width(10.dp))
             Surface(
                 shape = StepBeatRadii.Pill,
                 color = colors.pastelLavender,
@@ -213,6 +219,7 @@ fun HomeScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.inkBlack,
                     maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                 )
             }
@@ -544,6 +551,8 @@ fun HomeScreen(
             weeklySummary = weeklySummary,
             isLoggedIn = !userNickname.isNullOrBlank(),
             pendingUpdateInfo = pendingUpdateInfo,
+            currentAppVersion = currentAppVersion,
+            currentVersionChangelog = currentVersionChangelog,
             onDownloadAppUpdate = { info ->
                 showNotificationsDialog = false
                 onDownloadAppUpdate(info)
@@ -661,6 +670,8 @@ private fun HomeNotificationsDialog(
     weeklySummary: WeeklyCheckInSummary,
     isLoggedIn: Boolean,
     pendingUpdateInfo: AppUpdateInfo? = null,
+    currentAppVersion: String = "3.2.1",
+    currentVersionChangelog: String = "",
     onDownloadAppUpdate: (AppUpdateInfo) -> Unit = {},
     onDismiss: () -> Unit,
     onPrimaryAction: () -> Unit,
@@ -678,7 +689,10 @@ private fun HomeNotificationsDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 if (pendingUpdateInfo != null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -721,6 +735,13 @@ private fun HomeNotificationsDialog(
                             )
                         }
                     }
+                }
+                if (currentVersionChangelog.isNotBlank()) {
+                    NoticeItemCard(
+                        bgColor = colors.pastelBlue,
+                        title = "🎉 v$currentAppVersion 更新动态",
+                        desc = currentVersionChangelog,
+                    )
                 }
                 NoticeItemCard(
                     bgColor = colors.pastelLavender,

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.stepbeat.app.core.location.BuildingLocationHelper
 import com.stepbeat.app.core.location.CurrentPlaceSnapshot
@@ -52,6 +54,7 @@ fun PreWorkoutLocationSheet(
     onConfirmWithBuilding: (BuildingProfileEntity) -> Unit,
     onSaveNewAndStart: (customName: String, stepsPerFloor: Int, place: CurrentPlaceSnapshot) -> Unit,
     onStartWithoutLocation: () -> Unit,
+    onManageBuildings: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val colors = StepBeatTheme.colors
@@ -79,7 +82,30 @@ fun PreWorkoutLocationSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("确认本次爬楼地点", style = MaterialTheme.typography.titleMedium, color = colors.inkBlack)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("确认本次爬楼地点", style = MaterialTheme.typography.titleMedium, color = colors.inkBlack)
+                Surface(
+                    shape = StepBeatRadii.Pill,
+                    color = colors.subtleChipBg,
+                    modifier = Modifier
+                        .clip(StepBeatRadii.Pill)
+                        .clickable {
+                            onDismiss()
+                            onManageBuildings()
+                        },
+                ) {
+                    Text(
+                        text = "编辑/管理 →",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkBlack,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    )
+                }
+            }
 
             // 顶部智能匹配状态马卡龙卡
             Surface(
@@ -118,6 +144,7 @@ fun PreWorkoutLocationSheet(
                             shape = StepBeatRadii.Pill,
                             color = if (active) colors.inkBlack else colors.subtleChipBg,
                             modifier = Modifier
+                                .widthIn(max = 220.dp)
                                 .clip(StepBeatRadii.Pill)
                                 .clickable { selectedBuilding = b },
                         ) {
@@ -125,6 +152,8 @@ fun PreWorkoutLocationSheet(
                                 text = "${b.name} (${b.stepsPerFloor}阶)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (active) StepBeatPalette.PureWhite else colors.inkBlack,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                             )
                         }
@@ -231,11 +260,18 @@ fun PreWorkoutLocationSheet(
                             }
                         },
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
                             text = selectedBuilding?.let { "确认开练 · ${it.name}" } ?: "确认开练",
                             style = MaterialTheme.typography.titleMedium,
                             color = StepBeatPalette.PureWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

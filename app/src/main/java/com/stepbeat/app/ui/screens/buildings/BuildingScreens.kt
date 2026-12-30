@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepbeat.app.core.location.BuildingLocationHelper
@@ -61,11 +62,25 @@ import com.stepbeat.app.ui.theme.StepBeatTheme
 fun BuildingPickerSheet(
     buildings: List<BuildingProfileEntity>,
     onSelectBuilding: (BuildingProfileEntity) -> Unit,
+    onRequestCurrentPlace: (onResult: (CurrentPlaceSnapshot) -> Unit) -> Unit = {},
+    onSaveBuilding: (
+        name: String,
+        totalFloors: Int,
+        stepsPerFloor: Int,
+        stepHeightCm: Int,
+        latitude: Double?,
+        longitude: Double?,
+        wifiSsid: String?,
+        existing: BuildingProfileEntity?,
+    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    onDeleteBuilding: (Long) -> Unit = {},
     onManageBuildings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = StepBeatTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var editingBuilding by remember { mutableStateOf<BuildingProfileEntity?>(null) }
+    var creatingNew by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -137,31 +152,111 @@ fun BuildingPickerSheet(
                                 modifier = Modifier.size(22.dp),
                             )
                             Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(building.name, style = MaterialTheme.typography.titleSmall, color = colors.inkBlack)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = building.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.inkBlack,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                                 Text(
                                     text = "${building.totalFloors}层 · ${building.stepsPerFloor}阶/层 · ${building.stepHeightCm}cm · PB ${building.bestFloors}层",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                        if (building.isDefault) {
-                            Surface(shape = CircleShape, color = colors.inkBlack, modifier = Modifier.size(26.dp)) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = StepBeatPalette.CardSurface,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .clickable { editingBuilding = building },
+                            ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = "当前场地",
-                                        tint = StepBeatPalette.PureWhite,
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "编辑地点",
+                                        tint = colors.inkBlack,
                                         modifier = Modifier.size(16.dp),
                                     )
+                                }
+                            }
+                            if (buildings.size > 1) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = StepBeatPalette.CardSurface,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onDeleteBuilding(building.id) },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "删除地点",
+                                            tint = colors.inkBlack,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (building.isDefault) {
+                                Surface(shape = CircleShape, color = colors.inkBlack, modifier = Modifier.size(26.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "当前场地",
+                                            tint = StepBeatPalette.PureWhite,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+
+            Surface(
+                shape = StepBeatRadii.Pill,
+                color = colors.inkBlack,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(StepBeatRadii.Pill)
+                    .clickable { creatingNew = true },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text("+ 新增爬楼地点", style = MaterialTheme.typography.labelLarge, color = StepBeatPalette.PureWhite)
+                }
+            }
         }
+    }
+
+    if (creatingNew || editingBuilding != null) {
+        BuildingEditDialog(
+            existing = editingBuilding,
+            onRequestCurrentPlace = onRequestCurrentPlace,
+            onDismiss = {
+                creatingNew = false
+                editingBuilding = null
+            },
+            onConfirm = { name, floors, steps, height, lat, lng, ssid ->
+                onSaveBuilding(name, floors, steps, height, lat, lng, ssid, editingBuilding)
+                creatingNew = false
+                editingBuilding = null
+            },
+        )
     }
 }
 

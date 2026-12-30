@@ -465,8 +465,8 @@ fun SettingsScreen(
                         Text(
                             text = when {
                                 bleState.isConnected && !bleState.simulatedMode -> "断开设备"
-                                bleState.isScanning -> "扫描心率带中..."
-                                else -> "扫描蓝牙心率带"
+                                bleState.isScanning -> "扫描 / 同步中..."
+                                else -> "同步已连 / 扫描蓝牙"
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = StepBeatPalette.PureWhite,
@@ -494,10 +494,10 @@ fun SettingsScreen(
             if (bleState.discoveredDevices.isNotEmpty() && !bleState.isConnected) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    bleState.discoveredDevices.take(4).forEach { dev ->
+                    bleState.discoveredDevices.take(8).forEach { dev ->
                         Surface(
                             shape = StepBeatRadii.MetricCard,
-                            color = colors.pastelBlue,
+                            color = if (dev.priority >= 4) colors.pastelMint else colors.pastelBlue,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(StepBeatRadii.MetricCard)
@@ -506,14 +506,25 @@ fun SettingsScreen(
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(dev.name, style = MaterialTheme.typography.labelLarge, color = colors.inkBlack)
-                                Text("点击连接 →", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(dev.name, style = MaterialTheme.typography.labelLarge, color = colors.inkBlack)
+                                    Text(dev.tag, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                                }
+                                Text("同步心率 →", style = MaterialTheme.typography.labelMedium, color = colors.inkBlack)
                             }
                         }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "提示：已连接手机的小米/华为/佳明等手表手环会自动列出；请在手表或运动健康 App 中开启「心率广播 / 心率推送」即可实时同步心率。",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
+            )
 
             HorizontalDivider(color = colors.cardBorder, modifier = Modifier.padding(vertical = 12.dp))
             ToggleRow(

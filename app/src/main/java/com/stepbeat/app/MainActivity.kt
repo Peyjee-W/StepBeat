@@ -3,6 +3,7 @@ package com.stepbeat.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -33,6 +34,8 @@ import androidx.navigation.navArgument
 import com.stepbeat.app.core.health.HealthConnectStatus
 import com.stepbeat.app.core.location.CurrentPlaceSnapshot
 import com.stepbeat.app.core.service.WorkoutForegroundService
+import com.stepbeat.app.core.update.AppUpdateChecker
+import com.stepbeat.app.core.update.AppUpdateInfo
 import com.stepbeat.app.data.datastore.AuthState
 import com.stepbeat.app.data.datastore.UserPreferences
 import com.stepbeat.app.data.db.entity.BuildingProfileEntity
@@ -45,6 +48,7 @@ import com.stepbeat.app.data.repository.WeeklyCheckInSummary
 import com.stepbeat.app.domain.model.PetAccessory
 import com.stepbeat.app.domain.model.PetCompanionState
 import com.stepbeat.app.domain.model.WorkoutPhase
+import com.stepbeat.app.ui.components.AppUpdateDialog
 import com.stepbeat.app.ui.components.BottomNavTab
 import com.stepbeat.app.ui.components.StepBeatBottomBar
 import com.stepbeat.app.ui.screens.auth.AuthScreen
@@ -183,6 +187,22 @@ private fun StepBeatAppRoot(
     // 搭子周榜与催练状态
     var buddyRanking by remember { mutableStateOf<List<BuddyRankItem>>(emptyList()) }
     var latestBuddyNudge by remember { mutableStateOf<String?>(null) }
+
+    // 应用版本更新提示状态
+    val currentAppVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
+    var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var hasAutoCheckedUpdate by remember { mutableStateOf(false) }
+
+    LaunchedEffect(authState.serverBaseUrl) {
+        if (!hasAutoCheckedUpdate) {
+            hasAutoCheckedUpdate = true
+            delay(1500)
+            val found = AppUpdateChecker.checkForUpdate(context, authState.serverBaseUrl)
+            if (found != null) {
+                pendingUpdateInfo = found
+            }
+        }
+    }
 
     val petState = remember(userPrefs.petType, userPrefs.equippedAccessoriesCsv, allRecords) {
         PetCompanionState.compute(userPrefs.petType, userPrefs.equippedAccessoriesCsv, allRecords)
@@ -689,6 +709,18 @@ private fun StepBeatAppRoot(
                     onToggleVoiceCoach = { enabled -> scope.launch { container.preferencesStore.updateVoiceCoach(enabled) } },
                     onToggleKeepScreenOn = { enabled -> scope.launch { container.preferencesStore.updateKeepScreenOn(enabled) } },
                     onSelectBufferSeconds = { seconds -> scope.launch { container.preferencesStore.updateDefaultBufferSeconds(seconds) } },
+                    appVersionName = currentAppVersion,
+                    onCheckAppUpdate = {
+                        scope.launch {
+                            Toast.makeText(context, "正在检查新版本…", Toast.LENGTH_SHORT).show()
+                            val found = AppUpdateChecker.checkForUpdate(context, authState.serverBaseUrl)
+                            if (found != null) {
+                                pendingUpdateInfo = found
+                            } else {
+                                Toast.makeText(context, "当前已是最新版本 v$currentAppVersion", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
                     contentPadding = innerPadding,
                 )
             }
@@ -1072,6 +1104,25 @@ private fun StepBeatAppRoot(
                 startWorkoutImmediately(spec, null)
             },
             onDismiss = { pendingLaunch = null },
+        )
+    }
+
+    // 发现新版本更新提示弹窗
+    pendingUpdateInfo?.let { info ->
+        AppUpdateDialog(
+            info = info,
+            onDismiss = { pendingUpdateInfo = null },
+            onDownloadNow = { target ->
+                pendingUpdateInfo = null
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target.downloadUrl))
+                    context.startActivity(intent)
+                }.onFailure {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.releasePageUrl)))
+                    }
+                }
+            },
         )
     }
 }

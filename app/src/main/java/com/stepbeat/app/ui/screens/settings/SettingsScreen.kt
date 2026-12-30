@@ -97,6 +97,8 @@ fun SettingsScreen(
     onToggleVoiceCoach: (Boolean) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
     onSelectBufferSeconds: (Int) -> Unit,
+    appVersionName: String,
+    onCheckAppUpdate: () -> Unit,
     contentPadding: PaddingValues,
 ) {
     val colors = StepBeatTheme.colors
@@ -580,6 +582,38 @@ fun SettingsScreen(
                     color = StepBeatPalette.PureWhite,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                 )
+            }
+        }
+
+        // 关于与版本更新
+        SettingsCard(
+            title = "关于阶拍 StepBeat",
+            subtitle = "当前安装版本：v$appVersionName · 支持启动自动检测更新",
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "检查 GitHub / 云端最新版本",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkBlack,
+                )
+                Surface(
+                    shape = StepBeatRadii.Pill,
+                    color = colors.inkBlack,
+                    modifier = Modifier
+                        .clip(StepBeatRadii.Pill)
+                        .clickable(onClick = onCheckAppUpdate),
+                ) {
+                    Text(
+                        text = "检查更新",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = StepBeatPalette.PureWhite,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
     }

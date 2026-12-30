@@ -437,7 +437,7 @@ room_manager = RoomConnectionManager()
 # FastAPI App & Routes
 # =========================================================================
 
-app = FastAPI(title="StepBeat Cloud & Buddy API", version="3.1.0")
+app = FastAPI(title="StepBeat Cloud & Buddy API", version="3.1.1")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -539,7 +539,30 @@ async def on_startup():
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "service": "stepbeat-api", "version": "3.1.0", "time": int(time.time())}
+    return {"status": "ok", "service": "stepbeat-api", "version": "3.1.1", "time": int(time.time())}
+
+
+@app.get("/api/app-version")
+async def app_version():
+    latest = os.environ.get("STEPBEAT_LATEST_VERSION", "3.1.1").strip()
+    notes = os.environ.get(
+        "STEPBEAT_RELEASE_NOTES",
+        "1. 全新「马卡龙阶梯小人」应用图标上线；\n2. 新增进入 App 自动检查新版本更新提示；\n3. 服务端新增防刷限流保护与稳定性优化。",
+    ).strip()
+    download_url = os.environ.get(
+        "STEPBEAT_DOWNLOAD_URL",
+        f"https://github.com/Peyjee-W/StepBeat/releases/download/v{latest}/StepBeat-v{latest}.apk",
+    ).strip()
+    release_page = os.environ.get(
+        "STEPBEAT_RELEASE_PAGE",
+        f"https://github.com/Peyjee-W/StepBeat/releases/tag/v{latest}",
+    ).strip()
+    return {
+        "latestVersion": latest,
+        "releaseNotes": notes,
+        "downloadUrl": download_url,
+        "releasePageUrl": release_page,
+    }
 
 
 # --- 1. 认证模块 ---

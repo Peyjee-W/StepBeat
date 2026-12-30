@@ -63,9 +63,15 @@ import com.stepbeat.app.domain.model.AchievementBadge
 import com.stepbeat.app.domain.model.HandDrawnBadgeIcon
 import com.stepbeat.app.ui.illustrations.LandmarkIllustration
 import com.stepbeat.app.ui.illustrations.TrophyCelebrationIllustration
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import com.stepbeat.app.ui.motion.MilestoneStarBurst
+import com.stepbeat.app.ui.motion.ShimmerGlintOverlay
 import com.stepbeat.app.ui.motion.WavyProgressIndicator
 import com.stepbeat.app.ui.motion.rememberGyroParallaxOffset
+import com.stepbeat.app.ui.motion.rememberReducedMotion
 import com.stepbeat.app.ui.theme.StepBeatPalette
 import com.stepbeat.app.ui.theme.StepBeatRadii
 import com.stepbeat.app.ui.theme.StepBeatTheme
@@ -193,6 +199,7 @@ fun ReportScreen(
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
             if (record.isNewPb) {
+                ShimmerGlintOverlay(modifier = Modifier.matchParentSize())
                 MilestoneStarBurst(
                     triggerKey = record.id.toInt().coerceAtLeast(1),
                     modifier = Modifier.matchParentSize(),
@@ -586,6 +593,14 @@ private fun FullSessionIntensityCard(
         }
     }
     val peakThreshold = (peakLevel - 1).coerceAtLeast(10)
+    val reducedMotion = rememberReducedMotion()
+    val chartGrow = remember(bars) { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(bars, reducedMotion) {
+        if (!reducedMotion) {
+            chartGrow.snapTo(0f)
+            chartGrow.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing))
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -654,8 +669,10 @@ private fun FullSessionIntensityCard(
                 val corner = CornerRadius(barW / 2f, barW / 2f)
 
                 bars.forEachIndexed { idx, lvl ->
-                    val ratio = (lvl / 20f).coerceIn(0.18f, 1.0f)
-                    val barH = h * ratio
+                    val staggerStart = (idx.toFloat() / bars.size.coerceAtLeast(1)) * 0.45f
+                    val localProgress = ((chartGrow.value - staggerStart) / (1f - staggerStart).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+                    val ratio = (lvl / 20f).coerceIn(0.18f, 1.0f) * localProgress
+                    val barH = (h * ratio).coerceAtLeast(barW * 0.6f)
                     val left = idx * slotW + (slotW - barW) / 2f
                     val isHigh = lvl >= 12 || lvl >= peakThreshold
                     drawRoundRect(

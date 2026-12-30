@@ -2,7 +2,15 @@ package com.stepbeat.app.ui.screens.workout
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import com.stepbeat.app.ui.motion.rememberReducedMotion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -258,6 +266,24 @@ fun WorkoutScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (state.liveHeartRateBpm != null) {
+                        val bpm = state.liveHeartRateBpm.coerceIn(50, 200)
+                        val reduced = rememberReducedMotion()
+                        val heartScale = if (reduced) {
+                            1f
+                        } else {
+                            val halfBeatMs = (30_000 / bpm).coerceIn(150, 600)
+                            val t = rememberInfiniteTransition(label = "hr_pulse_$bpm")
+                            val s by t.animateFloat(
+                                initialValue = 0.92f,
+                                targetValue = 1.20f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(halfBeatMs, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse,
+                                ),
+                                label = "hr_scale",
+                            )
+                            s
+                        }
                         Surface(
                             shape = StepBeatRadii.Pill,
                             color = if (state.zone2CruiseActive) colors.inkBlack else colors.pastelLavender,
@@ -265,12 +291,25 @@ fun WorkoutScreen(
                                 .clip(StepBeatRadii.Pill)
                                 .clickable { onToggleZone2Cruise(!state.zone2CruiseActive) },
                         ) {
-                            Text(
-                                text = "❤️ ${state.liveHeartRateBpm} BPM${if (state.zone2CruiseActive) " · Zone2" else ""}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (state.zone2CruiseActive) StepBeatPalette.PureWhite else colors.inkBlack,
+                            Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "❤️",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = heartScale
+                                        scaleY = heartScale
+                                    },
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "$bpm BPM${if (state.zone2CruiseActive) " · Zone2" else ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (state.zone2CruiseActive) StepBeatPalette.PureWhite else colors.inkBlack,
+                                )
+                            }
                         }
                     }
                     Surface(

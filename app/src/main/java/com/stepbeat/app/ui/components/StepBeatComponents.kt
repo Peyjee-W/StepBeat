@@ -5,10 +5,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -89,7 +96,8 @@ enum class BottomNavTab(val route: String, val label: String, val icon: ImageVec
 }
 
 /**
- * 图 1 底部导航栏：纯白底 + 顶部细线 + 选中项纯黑椭圆胶囊高亮
+ * 图 1 底部导航栏（2026 M3 Expressive 液态磁吸黑胶囊 + 图标微演绎）：
+ * 切换 Tab 时纯黑底座带物理弹簧丝滑滑移，选中图标附专属弹性微动效。
  */
 @Composable
 fun StepBeatBottomBar(
@@ -98,65 +106,97 @@ fun StepBeatBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = StepBeatTheme.colors
+    val tabs = BottomNavTab.entries
+    val selectedIndex = tabs.indexOf(currentTab).coerceAtLeast(0)
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = StepBeatPalette.CardSurface,
     ) {
         Column(modifier = Modifier.navigationBarsPadding()) {
             HorizontalDivider(thickness = 1.dp, color = colors.cardBorder)
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
             ) {
-                BottomNavTab.entries.forEach { tab ->
-                    val selected = tab == currentTab
-                    if (selected) {
+                val slotWidth = maxWidth / tabs.size
+                val pillOffset by animateDpAsState(
+                    targetValue = slotWidth * selectedIndex,
+                    animationSpec = spring(dampingRatio = 0.64f, stiffness = Spring.StiffnessMediumLow),
+                    label = "dock_pill_offset",
+                )
+
+                // 丝滑滑移的纯黑液态胶囊底座
+                Box(
+                    modifier = Modifier
+                        .offset(x = pillOffset)
+                        .width(slotWidth)
+                        .height(54.dp)
+                        .padding(horizontal = 6.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(colors.inkBlack),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = tab == currentTab
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.08f else 0.96f,
+                            animationSpec = ExpressiveSprings.BouncyFloat,
+                            label = "tab_scale_${tab.route}",
+                        )
+                        val iconRotation by animateFloatAsState(
+                            targetValue = when {
+                                selected && tab == BottomNavTab.SETTINGS -> 60f
+                                selected && tab == BottomNavTab.HISTORY -> -20f
+                                else -> 0f
+                            },
+                            animationSpec = ExpressiveSprings.BouncyFloat,
+                            label = "tab_rot_${tab.route}",
+                        )
+                        val contentColor by animateColorAsState(
+                            targetValue = if (selected) StepBeatPalette.PureWhite else colors.textSecondary,
+                            animationSpec = tween(180),
+                            label = "tab_color_${tab.route}",
+                        )
+                        val interaction = remember(tab) { MutableInteractionSource() }
+
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(28.dp))
-                                .background(colors.inkBlack)
-                                .clickable { onSelectTab(tab) }
-                                .padding(horizontal = 24.dp, vertical = 10.dp),
+                                .weight(1f)
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                ) { onSelectTab(tab) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(
-                                    imageVector = if (tab == BottomNavTab.HOME) Icons.Rounded.GraphicEq else tab.icon,
+                                    imageVector = if (tab == BottomNavTab.HOME && selected) Icons.Rounded.GraphicEq else tab.icon,
                                     contentDescription = tab.label,
-                                    tint = StepBeatPalette.PureWhite,
-                                    modifier = Modifier.size(22.dp),
+                                    tint = contentColor,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                            rotationZ = iconRotation
+                                        },
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = tab.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = StepBeatPalette.PureWhite,
+                                    color = contentColor,
                                 )
                             }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .clickable { onSelectTab(tab) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textSecondary,
-                            )
                         }
                     }
                 }
@@ -425,15 +465,12 @@ fun MetronomePulseCard(
                 },
         )
         DashboardSoundwaveDecor(
+            beatPulseCount = beatPulseCount,
+            isRunning = phase == WorkoutPhase.RUNNING,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 6.dp)
-                .size(width = 78.dp, height = 112.dp)
-                .graphicsLayer {
-                    val s = 1f + (spmBumpScale.value - 1f) * 1.1f
-                    scaleX = s
-                    scaleY = s
-                },
+                .size(width = 78.dp, height = 112.dp),
         )
 
         // 中央内容区

@@ -81,7 +81,7 @@ object WorkoutNotificationHelper {
             ).build()
         }
 
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_stepbeat)
             .setContentTitle(title)
             .setContentText(subtitle)
@@ -93,7 +93,32 @@ object WorkoutNotificationHelper {
             .setContentIntent(openPending)
             .addAction(toggleAction)
             .addAction(bufferAction)
-            .build()
+
+        if (state.phase == WorkoutPhase.RUNNING && state.elapsedSeconds > 0) {
+            builder
+                .setWhen(System.currentTimeMillis() - state.elapsedSeconds * 1000L)
+                .setUsesChronometer(true)
+        }
+
+        // 课程/乘梯缓冲进度条（兼容锁屏与 Android 16 Live Updates）
+        when {
+            state.phase == WorkoutPhase.ELEVATOR_BUFFER && state.bufferTotalSeconds > 0 -> {
+                val done = (state.bufferTotalSeconds - state.bufferRemainingSeconds).coerceIn(0, state.bufferTotalSeconds)
+                builder.setProgress(state.bufferTotalSeconds, done, false)
+            }
+            !state.plannedMinuteLevels.isNullOrEmpty() -> {
+                val totalSec = state.plannedMinuteLevels.size * 60
+                builder.setProgress(totalSec, state.elapsedSeconds.coerceIn(0, totalSec), false)
+            }
+        }
+
+        // Android 16 (API 36+) Live Updates 反射安全启用：置顶锁屏卡片 + 状态栏计时芯片，旧版系统无副作用
+        runCatching {
+            val method = builder.javaClass.getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
+            method.invoke(builder, true)
+        }
+
+        return builder.build()
     }
 
     private fun servicePendingIntent(context: Context, action: String, requestCode: Int): PendingIntent {

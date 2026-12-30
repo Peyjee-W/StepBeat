@@ -204,7 +204,7 @@ private fun StepBeatAppRoot(
     // 应用版本更新提示状态 + 铃铛未读红点持久化（点击后切页/重启不再重复亮起，直到新版本到来）
     val currentAppVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
     val currentVersionChangelog = remember {
-        "• 全新 Material 3 Expressive 物理弹簧动效、按钮果冻挤压与流动正弦波浪进度条；\n• 运动页新增机械滚轮动态数字、随强度呼吸的流动色温卡、整层星星粒子与长按蓄力环；\n• 首页爬楼小人 60fps 活体律动、打卡路径描边动画与陀螺仪 3D 微视差；\n• 遵循系统无障碍减弱动态效果设置，省电丝滑。"
+        "• 底部导航栏升级为液态磁吸黑胶囊 + 图标微演绎；\n• 线条小宠进化为活体宠物：自然眨眼、呼吸、飘云/星空与摸头冒爱心；\n• 运动页新增独立 5 柱步频声波、真·心率同频搏动与 Android 16 Live Updates 实时动态兼容；\n• 战报柱状图错峰生长、PB 烫金扫光与热力图触感反馈。"
     }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var hasAutoCheckedUpdate by remember { mutableStateOf(false) }

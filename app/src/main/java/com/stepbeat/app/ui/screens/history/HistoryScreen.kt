@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepbeat.app.data.db.entity.WorkoutRecordEntity
@@ -330,6 +332,7 @@ private fun AnnualMacaronHeatmapCard(records: List<WorkoutRecordEntity>) {
     }
 
     var selectedDate by remember { mutableStateOf(today) }
+    val haptic = LocalHapticFeedback.current
     val hScroll = rememberScrollState()
     LaunchedEffect(Unit) {
         hScroll.scrollTo(hScroll.maxValue)
@@ -432,7 +435,12 @@ private fun AnnualMacaronHeatmapCard(records: List<WorkoutRecordEntity>) {
                                                 Modifier
                                             },
                                         )
-                                        .clickable(enabled = !isFuture) { selectedDate = date },
+                                        .clickable(enabled = !isFuture) {
+                                            if (selectedDate != date) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedDate = date
+                                            }
+                                        },
                                 )
                             }
                         }

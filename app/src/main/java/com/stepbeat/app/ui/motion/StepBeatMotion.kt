@@ -381,3 +381,41 @@ fun AnimatedCheckmarkCanvas(
         }
     }
 }
+
+/**
+ * 实体收藏卡级 45° 柔白烫金扫光（PB 战报卡专属，克制高光，自动遵循无障碍减弱动态效果）
+ */
+@Composable
+fun ShimmerGlintOverlay(modifier: Modifier = Modifier) {
+    val reducedMotion = rememberReducedMotion()
+    if (reducedMotion) return
+    val transition = rememberInfiniteTransition(label = "pb_shimmer_glint")
+    val progress by transition.animateFloat(
+        initialValue = -0.45f,
+        targetValue = 1.65f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "glint_pos",
+    )
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        if (progress < -0.2f || progress > 1.3f) return@Canvas
+        val w = size.width
+        val h = size.height
+        val cx = w * progress
+        val bandW = w * 0.22f
+        val glintPath = Path().apply {
+            moveTo(cx - bandW, h)
+            lineTo(cx, h)
+            lineTo(cx + h * 0.45f, 0f)
+            lineTo(cx + h * 0.45f - bandW, 0f)
+            close()
+        }
+        drawPath(
+            path = glintPath,
+            color = Color.White.copy(alpha = 0.24f),
+        )
+    }
+}

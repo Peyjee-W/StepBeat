@@ -6,8 +6,24 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Paint
 import android.graphics.Path as AndroidPath
 import android.graphics.RectF
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -18,15 +34,24 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.stepbeat.app.domain.model.PetAccessory
 import com.stepbeat.app.domain.model.PetMood
 import com.stepbeat.app.domain.model.PetSpecies
 import com.stepbeat.app.domain.model.TerrariumAltitudeLayer
+import com.stepbeat.app.ui.motion.ExpressiveSprings
+import com.stepbeat.app.ui.motion.rememberReducedMotion
 import com.stepbeat.app.ui.theme.StepBeatPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 /**
- * 精致重绘版：极简手绘风格「线条小狗（圆脸垂耳柴犬风）/ 线条小猫（软萌尖耳加胡须）」
- * 支持 5 件配饰 + 4 层海拔生态背景 + 3 态心情表情。
+ * 活体线条小宠画布（Duolingo 人格化微循环）：
+ * - 自然随机眨眼（2.8–4.8 秒随机间隔）+ 肚皮呼吸微起伏 + 生态箱飘云/闪烁星空/流动极光；
+ * - 摸头互动（Tap-to-Pet）：轻点小狗/小猫立即眯成 ^ ^ 笑眼、弹性蹦跳、头顶冒出手绘爱心并轻脆震动。
  */
 @Composable
 fun PetTerrariumCanvas(
@@ -35,9 +60,83 @@ fun PetTerrariumCanvas(
     altitudeLayer: TerrariumAltitudeLayer,
     equipped: Set<PetAccessory>,
     showBackground: Boolean = true,
+    interactive: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier) {
+    val reducedMotion = rememberReducedMotion()
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+
+    var isBlinking by remember { mutableStateOf(false) }
+    var isHappySquint by remember { mutableStateOf(false) }
+    val hopOffset = remember { Animatable(0f) }
+    val heartProgress = remember { Animatable(1f) }
+
+    // 自然随机眨眼循环
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) return@LaunchedEffect
+        while (true) {
+            delay(Random.nextLong(2600L, 4600L))
+            isBlinking = true
+            delay(130L)
+            isBlinking = false
+        }
+    }
+
+    // 呼吸微起伏 + 生态箱背景缓慢飘动
+    val breathBob: Float
+    val skyDrift: Float
+    if (reducedMotion) {
+        breathBob = 0f
+        skyDrift = 0f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "pet_life")
+        val b by infinite.animateFloat(
+            initialValue = -2.2f,
+            targetValue = 2.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(if (mood == PetMood.MISSING_YOU) 2400 else 1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "pet_breath",
+        )
+        val d by infinite.animateFloat(
+            initialValue = -12f,
+            targetValue = 12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(5200, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "sky_drift",
+        )
+        breathBob = b
+        skyDrift = d
+    }
+
+    val tapModifier = if (interactive) {
+        val interaction = remember { MutableInteractionSource() }
+        modifier.clickable(interactionSource = interaction, indication = null) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            scope.launch {
+                isHappySquint = true
+                launch {
+                    hopOffset.snapTo(0f)
+                    hopOffset.animateTo(-14f, tween(130, easing = FastOutSlowInEasing))
+                    hopOffset.animateTo(0f, ExpressiveSprings.BouncyFloat)
+                }
+                launch {
+                    heartProgress.snapTo(0f)
+                    heartProgress.animateTo(1f, tween(780, easing = FastOutSlowInEasing))
+                }
+                delay(720L)
+                isHappySquint = false
+            }
+        }
+    } else {
+        modifier
+    }
+
+    Canvas(modifier = tapModifier) {
         val w = size.width
         val h = size.height
         val ink = StepBeatPalette.InkBlack
@@ -45,7 +144,7 @@ fun PetTerrariumCanvas(
         val lineW = (size.minDimension * 0.026f).coerceIn(2.6f, 5.5f)
         val stroke = Stroke(width = lineW, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-        // 1. 垂直海拔背景层
+        // 1. 垂直海拔背景层（含飘云/闪烁星空/流动极光）
         if (showBackground) {
             when (altitudeLayer) {
                 TerrariumAltitudeLayer.ROOFTOP -> {
@@ -56,25 +155,29 @@ fun PetTerrariumCanvas(
                 }
                 TerrariumAltitudeLayer.CLOUDS -> {
                     drawRect(color = Color(0xFFDCE4FD))
-                    drawCircle(Color.White.copy(alpha = 0.78f), radius = w * 0.13f, center = Offset(w * 0.16f, h * 0.28f))
-                    drawCircle(Color.White.copy(alpha = 0.78f), radius = w * 0.11f, center = Offset(w * 0.27f, h * 0.30f))
-                    drawCircle(Color.White.copy(alpha = 0.78f), radius = w * 0.14f, center = Offset(w * 0.84f, h * 0.24f))
+                    drawCircle(Color.White.copy(alpha = 0.78f), radius = w * 0.13f, center = Offset(w * 0.16f + skyDrift, h * 0.28f))
+                    drawCircle(Color.White.copy(alpha = 0.78f), radius = w * 0.11f, center = Offset(w * 0.27f + skyDrift, h * 0.30f))
+                    drawCircle(Color.White.copy(alpha = 0.78f), radius = w * 0.14f, center = Offset(w * 0.84f - skyDrift * 0.8f, h * 0.24f))
                 }
                 TerrariumAltitudeLayer.STARRY -> {
                     drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFC4B5FD), Color(0xFFE9D5FF))))
+                    val twinkle = (0.55f + 0.45f * (skyDrift / 12f)).coerceIn(0.35f, 1f)
                     listOf(
                         Offset(w * 0.16f, h * 0.20f),
                         Offset(w * 0.84f, h * 0.18f),
                         Offset(w * 0.76f, h * 0.38f),
                         Offset(w * 0.22f, h * 0.42f),
-                    ).forEach { drawCircle(Color.White, radius = 5f, center = it) }
+                    ).forEachIndexed { idx, pt ->
+                        val a = if (idx % 2 == 0) twinkle else (1.35f - twinkle).coerceIn(0.35f, 1f)
+                        drawCircle(Color.White.copy(alpha = a), radius = 5f, center = pt)
+                    }
                 }
                 TerrariumAltitudeLayer.AURORA -> {
                     drawRect(brush = Brush.linearGradient(listOf(Color(0xFFA7F3D0), Color(0xFF9EB1F6), Color(0xFFDFB5F5))))
                     val ribbon = Path().apply {
-                        moveTo(0f, h * 0.26f)
-                        quadraticTo(w * 0.35f, h * 0.10f, w * 0.65f, h * 0.28f)
-                        quadraticTo(w * 0.85f, h * 0.38f, w, h * 0.18f)
+                        moveTo(0f, h * 0.26f + skyDrift * 0.4f)
+                        quadraticTo(w * 0.35f, h * 0.10f - skyDrift * 0.5f, w * 0.65f, h * 0.28f + skyDrift * 0.4f)
+                        quadraticTo(w * 0.85f, h * 0.38f, w, h * 0.18f - skyDrift * 0.3f)
                     }
                     drawPath(ribbon, Color.White.copy(alpha = 0.55f), style = Stroke(width = 16f, cap = StrokeCap.Round))
                 }
@@ -83,8 +186,24 @@ fun PetTerrariumCanvas(
 
         val cx = w * 0.50f
         val unit = size.minDimension * 0.22f
-        val headY = h * 0.44f
-        val bodyY = h * 0.72f
+        val headY = h * 0.44f + breathBob + hopOffset.value
+        val bodyY = h * 0.72f + breathBob * 0.5f + hopOffset.value
+
+        // 摸头冒出的手绘小爱心
+        if (heartProgress.value < 0.98f) {
+            val hp = heartProgress.value
+            val hy = headY - unit * (1.25f + hp * 0.85f)
+            val hs = unit * 0.26f * (1f - 0.25f * hp)
+            val hAlpha = (1f - hp).coerceIn(0f, 1f)
+            val heartPath = Path().apply {
+                moveTo(cx, hy + hs * 0.6f)
+                cubicTo(cx - hs * 1.2f, hy - hs * 0.2f, cx - hs * 0.6f, hy - hs * 1.1f, cx, hy - hs * 0.35f)
+                cubicTo(cx + hs * 0.6f, hy - hs * 1.1f, cx + hs * 1.2f, hy - hs * 0.2f, cx, hy + hs * 0.6f)
+                close()
+            }
+            drawPath(heartPath, Color(0xFFFF7EA5).copy(alpha = hAlpha))
+            drawPath(heartPath, ink.copy(alpha = hAlpha), style = Stroke(width = lineW * 0.75f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
 
         // 地面柔和投影
         drawOval(
@@ -266,6 +385,22 @@ fun PetTerrariumCanvas(
             // 镜片反光斜线
             drawLine(Color.White.copy(alpha = 0.65f), Offset(cx - unit * 0.52f, headY - unit * 0.14f), Offset(cx - unit * 0.38f, headY + unit * 0.02f), 3f, StrokeCap.Round)
             drawLine(Color.White.copy(alpha = 0.65f), Offset(cx + unit * 0.28f, headY - unit * 0.14f), Offset(cx + unit * 0.42f, headY + unit * 0.02f), 3f, StrokeCap.Round)
+        } else if (isHappySquint) {
+            // 摸头开心 ^ ^ 笑眼
+            val lEye = Path().apply {
+                moveTo(cx - unit * 0.52f, headY - unit * 0.02f)
+                quadraticTo(cx - unit * 0.36f, headY - unit * 0.22f, cx - unit * 0.20f, headY - unit * 0.02f)
+            }
+            val rEye = Path().apply {
+                moveTo(cx + unit * 0.20f, headY - unit * 0.02f)
+                quadraticTo(cx + unit * 0.36f, headY - unit * 0.22f, cx + unit * 0.52f, headY - unit * 0.02f)
+            }
+            drawPath(lEye, ink, style = stroke)
+            drawPath(rEye, ink, style = stroke)
+        } else if (isBlinking) {
+            // 自然眨眼横线
+            drawLine(ink, Offset(cx - unit * 0.48f, headY - unit * 0.06f), Offset(cx - unit * 0.24f, headY - unit * 0.06f), lineW, StrokeCap.Round)
+            drawLine(ink, Offset(cx + unit * 0.24f, headY - unit * 0.06f), Offset(cx + unit * 0.48f, headY - unit * 0.06f), lineW, StrokeCap.Round)
         } else {
             val eyeR = unit * 0.125f
             drawCircle(ink, radius = eyeR, center = Offset(cx - unit * 0.36f, headY - unit * 0.06f))

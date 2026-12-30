@@ -5,7 +5,7 @@
 # 阶拍（StepBeat）
 
 <p align="left">
-  <a href="https://github.com/Peyjee-W/StepBeat/releases"><img src="https://img.shields.io/badge/Release-v3.3.0-111111?style=for-the-badge" alt="Release v3.3.0" /></a>
+  <a href="https://github.com/Peyjee-W/StepBeat/releases"><img src="https://img.shields.io/badge/Release-v3.4.0-111111?style=for-the-badge" alt="Release v3.4.0" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-9EB1F6?style=for-the-badge" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-DFB5F5?style=for-the-badge" alt="Kotlin Jetpack Compose" />
   <img src="https://img.shields.io/badge/Backend-FastAPI%20%2B%20WebSocket-F2A359?style=for-the-badge" alt="FastAPI" />
@@ -29,7 +29,7 @@
 
 ## 下载与安装
 
-前往本仓库右侧 **[Releases](https://github.com/Peyjee-W/StepBeat/releases)** 页面，下载最新的 **`StepBeat-v3.3.0.apk`** 直接安装到 Android 8.0+ 手机即可使用。
+前往本仓库右侧 **[Releases](https://github.com/Peyjee-W/StepBeat/releases)** 页面，下载最新的 **`StepBeat-v3.4.0.apk`** 直接安装到 Android 8.0+ 手机即可使用。
 
 - **离线优先**：所有核心节拍、课程、传感器融合、陪爬小宠、桌面小组件、透明底贴纸、Health Connect 与 `.TCX` 导出均**完全离线可用**；
 - **云端联机**：云端「爬楼搭子」联机默认连接公开体验服（`https://beat.peyjee.wang`），也可随时在「设置 → 服务器 Base URL」中切换为你自己部署的后端地址。

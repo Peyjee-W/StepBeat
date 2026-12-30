@@ -1,5 +1,6 @@
 package com.stepbeat.app.ui.illustrations
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -8,7 +9,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import kotlin.math.sin
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -342,17 +346,54 @@ fun DashboardStairsDecor(modifier: Modifier = Modifier) {
 }
 
 /**
- * 图 2 脉冲卡右侧装饰：声波频率柱 + 音符
+ * 图 2 脉冲卡右侧装饰：独立 5 柱步频律动声波 + 音符（每拍触发错峰跳动）
  */
 @Composable
-fun DashboardSoundwaveDecor(modifier: Modifier = Modifier) {
+fun DashboardSoundwaveDecor(
+    beatPulseCount: Long = 0L,
+    isRunning: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val reducedMotion = rememberReducedMotion()
+    val beatAnim = remember { Animatable(0f) }
+
+    LaunchedEffect(beatPulseCount) {
+        if (beatPulseCount > 0L && isRunning && !reducedMotion) {
+            beatAnim.snapTo(1f)
+            beatAnim.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+        }
+    }
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val lineW = 4.2f
-        drawMiniSoundwave(Offset(w * 0.06f, h * 0.50f), w * 0.90f, h * 0.34f, lineW)
-        drawMusicNote(Offset(w * 0.56f, h * 0.22f), w * 0.22f, lineW)
-        drawMusicNote(Offset(w * 0.42f, h * 0.80f), w * 0.16f, lineW)
+        val lineW = 4.5f
+        val barCount = 5
+        val baseFracs = listOf(0.28f, 0.56f, 0.88f, 0.62f, 0.34f)
+        val startX = w * 0.12f
+        val gap = (w * 0.76f) / (barCount - 1)
+        val cy = h * 0.50f
+        val maxHalfH = h * 0.24f
+
+        for (i in 0 until barCount) {
+            val phaseBoost = if (isRunning && !reducedMotion) {
+                val wave = 0.5f + 0.5f * sin((beatPulseCount + i * 1.3f).toDouble()).toFloat()
+                beatAnim.value * 0.45f * wave
+            } else {
+                0f
+            }
+            val frac = (baseFracs[i] + phaseBoost).coerceIn(0.2f, 1.15f)
+            val x = startX + i * gap
+            drawLine(
+                color = Ink,
+                start = Offset(x, cy - maxHalfH * frac),
+                end = Offset(x, cy + maxHalfH * frac),
+                strokeWidth = lineW,
+                cap = StrokeCap.Round,
+            )
+        }
+        drawMusicNote(Offset(w * 0.56f, h * 0.20f - beatAnim.value * 5f), w * 0.22f, lineW)
+        drawMusicNote(Offset(w * 0.42f, h * 0.80f + beatAnim.value * 4f), w * 0.16f, lineW)
     }
 }
 

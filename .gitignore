@@ -1,0 +1,39 @@
+# Android & Gradle
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Signing & Secrets (NEVER COMMIT)
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+.env
+.env.*
+.jwt_secret
+google-services.json
+
+# Python Backend & Databases
+server/.venv/
+server/venv/
+server/__pycache__/
+server/data/
+*.pyc
+*.pyo
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3

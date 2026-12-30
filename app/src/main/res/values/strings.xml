@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">阶拍</string>
+    <string name="notification_channel_name">阶拍运动节拍</string>
+    <string name="notification_channel_desc">锁屏及后台持续播放爬楼节拍器</string>
+</resources>

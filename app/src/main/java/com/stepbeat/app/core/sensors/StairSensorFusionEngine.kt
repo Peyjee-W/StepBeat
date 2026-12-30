@@ -43,6 +43,10 @@ class StairSensorFusionEngine(context: Context) : SensorEventListener {
     private val _snapshot = MutableStateFlow(SensorFusionSnapshot(hasBarometer = hasBarometer))
     val snapshot: StateFlow<SensorFusionSnapshot> = _snapshot.asStateFlow()
 
+    /** 实时迈步回调（用于「随步打拍」模式：人每爬一个台阶立即触发一次节拍发声与计步） */
+    @Volatile
+    var onRealStepDetected: ((liveSpm: Int) -> Unit)? = null
+
     private var activeClients = 0
 
     // 气压平滑海拔窗口 (timestampMs, altitudeMeters)
@@ -123,6 +127,13 @@ class StairSensorFusionEngine(context: Context) : SensorEventListener {
                     if (dynamicMag >= 4.2f) {
                         lastHighImpactMs = nowMs
                     }
+                    val instantSpm = if (stepTimestampsMs.size >= 2) {
+                        val spanSec = ((stepTimestampsMs.last() - stepTimestampsMs.first()) / 1000.0).coerceAtLeast(0.6)
+                        (((stepTimestampsMs.size - 1) / spanSec) * 60.0).toInt().coerceIn(24, 180)
+                    } else {
+                        60
+                    }
+                    onRealStepDetected?.invoke(instantSpm)
                 }
                 prevAccelMag = dynamicMag
 

@@ -56,6 +56,7 @@ import com.stepbeat.app.data.network.WeekendClimbStatusResp
 import com.stepbeat.app.data.repository.LandmarkSpec
 import com.stepbeat.app.data.repository.PresetCatalog
 import com.stepbeat.app.data.repository.WeeklyCheckInSummary
+import com.stepbeat.app.domain.model.PacingMode
 import com.stepbeat.app.domain.model.PetCompanionState
 import com.stepbeat.app.domain.model.WorkoutSessionState
 import com.stepbeat.app.ui.illustrations.FatBurnWaveIllustration
@@ -89,6 +90,8 @@ fun HomeScreen(
     petState: PetCompanionState,
     latestBuddyNudge: String? = null,
     weekendEvent: WeekendClimbStatusResp? = null,
+    selectedPacingMode: PacingMode = PacingMode.METRONOME,
+    onSelectPacingMode: (PacingMode) -> Unit = {},
     pendingUpdateInfo: AppUpdateInfo? = null,
     hasUnreadNotice: Boolean = false,
     currentAppVersion: String = "3.2.1",
@@ -276,9 +279,11 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = if (sessionState.isActiveSession) {
-                        "进行中 · Level ${sessionState.currentLevel} (${sessionState.completedFloors}层)"
+                        "进行中 · ${sessionState.pacingMode.shortLabel} (${sessionState.completedFloors}层)"
+                    } else if (selectedPacingMode == PacingMode.STEP_DRIVEN) {
+                        "按自己的节奏 · 爬一阶打一拍"
                     } else {
-                        "自由调节步频与强度"
+                        "听着节拍爬楼 · 步频随心调"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.inkBlack.copy(alpha = 0.78f),
@@ -330,7 +335,45 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 2.2 节拍方式双选胶囊：「🎵 听节拍爬楼」 vs 「👟 爬一阶打一拍」
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PacingMode.entries.forEach { mode ->
+                val active = mode == selectedPacingMode
+                val modeInteraction = remember(mode) { MutableInteractionSource() }
+                Surface(
+                    shape = StepBeatRadii.Pill,
+                    color = if (active) colors.inkBlack else StepBeatPalette.CardSurface,
+                    border = if (active) null else BorderStroke(1.dp, colors.cardBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .squishyPress(modeInteraction, pressedScale = 0.94f)
+                        .clip(StepBeatRadii.Pill)
+                        .clickable(interactionSource = modeInteraction, indication = null) {
+                            onSelectPacingMode(mode)
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (mode == PacingMode.METRONOME) "🎵 听节拍爬楼" else "👟 爬一阶打一拍",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (active) StepBeatPalette.PureWhite else colors.inkBlack,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         // 3. 本周打卡卡片（纯白 24dp + 极淡细描边，接入 Room 真实打卡数据）
         WeeklyCheckInCard(weeklySummary = weeklySummary)

@@ -79,6 +79,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stepbeat.app.domain.model.PacingMode
 import com.stepbeat.app.domain.model.WorkoutPhase
 import com.stepbeat.app.ui.illustrations.DashboardSoundwaveDecor
 import com.stepbeat.app.ui.illustrations.DashboardStairsDecor
@@ -330,6 +331,7 @@ fun MetronomePulseCard(
     level: Int,
     spm: Int,
     phase: WorkoutPhase,
+    pacingMode: PacingMode = PacingMode.METRONOME,
     beatPulseCount: Long,
     lastBeatWasFloorAccent: Boolean,
     bufferRemainingSeconds: Int,
@@ -481,13 +483,17 @@ fun MetronomePulseCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 顶部暖杏橘 LEVEL 徽章
+            // 顶部暖杏橘 LEVEL / 模式徽章
             Surface(
                 shape = StepBeatRadii.Pill,
                 color = colors.apricotOrange,
             ) {
                 Text(
-                    text = if (phase == WorkoutPhase.ELEVATOR_BUFFER) "乘梯缓冲中" else "LEVEL $level",
+                    text = when {
+                        phase == WorkoutPhase.ELEVATOR_BUFFER -> "乘梯缓冲中"
+                        pacingMode == PacingMode.STEP_DRIVEN -> "👟 随步打拍 · L$level"
+                        else -> "LEVEL $level"
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.inkBlack,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
@@ -568,6 +574,7 @@ fun MetronomePulseCard(
                             text = when {
                                 upcomingShiftNotice != null -> upcomingShiftNotice
                                 lastBeatWasFloorAccent && phase == WorkoutPhase.RUNNING -> "叮咚！完成 1 层楼"
+                                pacingMode == PacingMode.STEP_DRIVEN -> "迈步即打拍 · 爬一阶响一声"
                                 else -> "滴！每迈一步 听一声节奏"
                             },
                             style = MaterialTheme.typography.labelMedium,

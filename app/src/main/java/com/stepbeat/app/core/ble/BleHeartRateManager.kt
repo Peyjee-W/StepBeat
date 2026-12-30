@@ -173,11 +173,17 @@ class BleHeartRateManager(context: Context) {
             g.setCharacteristicNotification(characteristic, true)
             val descriptor = characteristic.getDescriptor(CCCD_UUID)
             if (descriptor != null) {
+                val props = characteristic.properties
+                val enableVal = if ((props and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
+                    BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                } else {
+                    BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    g.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                    g.writeDescriptor(descriptor, enableVal)
                 } else {
                     @Suppress("DEPRECATION")
-                    descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    descriptor.value = enableVal
                     @Suppress("DEPRECATION")
                     g.writeDescriptor(descriptor)
                 }
@@ -405,6 +411,7 @@ class BleHeartRateManager(context: Context) {
     companion object {
         private const val SCAN_TIMEOUT_MS = 15_000L
         private val WEARABLE_KEYWORDS = listOf(
+            "keep", "keep b", "b4", "b3", "b2",
             "watch", "band", "mi ", "xiaomi", "redmi", "huawei", "honor", "oppo", "vivo",
             "garmin", "polar", "coros", "amazfit", "suunto", "wahoo", "magene", "coospo",
             "hrm", "heart", "pulse", "fit", "tickr", "手表", "手环", "心率",

@@ -12,8 +12,14 @@ enum class WorkoutPhase {
     FINISHED,
 }
 
+enum class PacingMode(val label: String, val shortLabel: String) {
+    METRONOME("跟拍爬楼", "🎵 跟拍"),
+    STEP_DRIVEN("随步打拍", "👟 随步"),
+}
+
 data class WorkoutSessionState(
     val phase: WorkoutPhase = WorkoutPhase.IDLE,
+    val pacingMode: PacingMode = PacingMode.METRONOME,
     val modeName: String = "自由模式",
     val landmarkId: String = PresetCatalog.DEFAULT_LANDMARK_ID,
     val buildingId: Long = 0L,

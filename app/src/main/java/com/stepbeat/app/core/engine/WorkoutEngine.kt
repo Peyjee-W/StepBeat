@@ -9,6 +9,7 @@ import com.stepbeat.app.core.tts.VoiceCoachManager
 import com.stepbeat.app.data.datastore.UserPreferences
 import com.stepbeat.app.data.datastore.UserPreferencesStore
 import com.stepbeat.app.data.repository.PresetCatalog
+import com.stepbeat.app.domain.model.PacingMode
 import com.stepbeat.app.domain.model.WorkoutPhase
 import com.stepbeat.app.domain.model.WorkoutSessionState
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +88,9 @@ class WorkoutEngine(
                 _state.update { it.copy(liveHeartRateBpm = hr.currentBpm) }
             }
         }
+        sensorFusion.onRealStepDetected = { liveSpm ->
+            handleRealStepInStepDrivenMode(liveSpm)
+        }
     }
 
     fun startWorkoutSession(
@@ -99,6 +103,7 @@ class WorkoutEngine(
         isZombieMode: Boolean = false,
         ghostAvgSpm: Int? = null,
         ghostLabel: String? = null,
+        pacingMode: PacingMode = PacingMode.METRONOME,
     ) {
         val cleanPlan = plannedMinuteLevels?.takeIf { it.isNotEmpty() }
             ?.map { it.coerceIn(LevelSpec.MIN_LEVEL, LevelSpec.MAX_LEVEL) }
@@ -120,13 +125,14 @@ class WorkoutEngine(
 
         _state.value = WorkoutSessionState(
             phase = WorkoutPhase.RUNNING,
+            pacingMode = pacingMode,
             modeName = modeName,
             landmarkId = landmarkId,
             buildingId = buildingId,
             buildingName = buildingName,
             plannedMinuteLevels = cleanPlan,
             currentLevel = spec.level,
-            currentSpm = spec.spm,
+            currentSpm = if (pacingMode == PacingMode.STEP_DRIVEN) 0 else spec.spm,
             elapsedSeconds = 0,
             totalSteps = 0,
             completedFloors = 0,
@@ -143,6 +149,7 @@ class WorkoutEngine(
             touchLocked = false,
             upcomingShiftNotice = null,
             smartAlertBanner = when {
+                pacingMode == PacingMode.STEP_DRIVEN -> "👟 随步打拍模式：按你的节奏爬楼，每迈 1 阶自动打 1 拍"
                 isZombieMode -> "🧟 丧尸逃生模式已启动：注意身后动静！"
                 ghostAvgSpm != null -> "👻 影子竞速已启动：目标均速 $ghostAvgSpm SPM"
                 prefs.zone2CruiseEnabled -> "❤️ Zone 2 心率巡航已开启 (${prefs.zone2MinBpm}-${prefs.zone2MaxBpm} BPM)"
@@ -161,16 +168,89 @@ class WorkoutEngine(
         )
         bannerClearAtSec = 6
 
-        clock.start(spec.intervalNanos)
+        if (pacingMode == PacingMode.METRONOME) {
+            clock.start(spec.intervalNanos)
+        } else {
+            clock.stop()
+        }
         startSecondTicker()
         if (prefs.voiceCoachEnabled) {
             val intro = when {
+                pacingMode == PacingMode.STEP_DRIVEN -> "已开启随步打拍模式，按自己的节奏爬楼，每迈一步自动打一拍"
                 isZombieMode -> "丧尸逃生模式已启动，保持警惕，听节奏向上攀登"
                 ghostAvgSpm != null -> "影子竞速开始，准备超越历史最佳的自己"
                 else -> "开始${modeName}，当前等级 ${spec.level}"
             }
             voiceCoach.speak(intro)
         }
+    }
+
+    /** 运动中无缝切换「🎵 跟拍爬楼」与「👟 随步打拍」模式 */
+    fun setPacingMode(mode: PacingMode) {
+        val current = _state.value
+        if (current.pacingMode == mode) return
+        val spec = LevelSpec.of(current.currentLevel)
+        _state.update { s ->
+            s.copy(
+                pacingMode = mode,
+                currentSpm = if (mode == PacingMode.METRONOME) spec.spm else s.actualSpm,
+                smartAlertBanner = if (mode == PacingMode.STEP_DRIVEN) {
+                    "👟 已切换为随步打拍：每爬 1 个台阶自动打 1 拍"
+                } else {
+                    "🎵 已切换为跟拍模式：跟随 Level ${spec.level} (${spec.spm} SPM) 节拍"
+                },
+            )
+        }
+        bannerClearAtSec = current.elapsedSeconds + 4
+        if (current.phase == WorkoutPhase.RUNNING) {
+            if (mode == PacingMode.METRONOME) {
+                clock.start(spec.intervalNanos)
+            } else {
+                clock.stop()
+            }
+        }
+        if (prefs.voiceCoachEnabled) {
+            voiceCoach.speak(if (mode == PacingMode.STEP_DRIVEN) "已切换为随步打拍模式" else "已切换为跟拍模式")
+        }
+    }
+
+    /** 随步模式下支持手动点按记一阶（手持极稳或桌面测试时也能立刻打拍记步） */
+    fun recordManualStep() {
+        val s = _state.value
+        if (s.phase != WorkoutPhase.RUNNING) return
+        val liveSpm = s.actualSpm.takeIf { it > 0 } ?: s.currentSpm.takeIf { it > 0 } ?: 60
+        handleRealStepInStepDrivenMode(liveSpm)
+    }
+
+    private fun handleRealStepInStepDrivenMode(liveSpm: Int) {
+        val snapshot = _state.value
+        if (snapshot.phase != WorkoutPhase.RUNNING || snapshot.pacingMode != PacingMode.STEP_DRIVEN) return
+        val derivedLevel = closestLevelForSpm(liveSpm)
+        _state.update { s ->
+            val updatedMinutes = s.minuteLevels.toMutableList()
+            val idx = s.currentMinuteIndex
+            while (updatedMinutes.size <= idx) updatedMinutes.add(derivedLevel)
+            updatedMinutes[idx] = derivedLevel
+            s.copy(
+                currentSpm = liveSpm,
+                currentLevel = derivedLevel,
+                minuteLevels = updatedMinutes,
+            )
+        }
+        handleBeatTick()
+    }
+
+    private fun closestLevelForSpm(spm: Int): Int {
+        var best = LevelSpec.MIN_LEVEL
+        var bestDiff = Int.MAX_VALUE
+        for (lvl in LevelSpec.MIN_LEVEL..LevelSpec.MAX_LEVEL) {
+            val diff = abs(LevelSpec.of(lvl).spm - spm)
+            if (diff < bestDiff) {
+                bestDiff = diff
+                best = lvl
+            }
+        }
+        return best
     }
 
     fun stepUpLevel() = changeLevel(_state.value.currentLevel + 1)
@@ -195,7 +275,7 @@ class WorkoutEngine(
                 minuteLevels = updatedMinutes,
             )
         }
-        if (current.phase == WorkoutPhase.RUNNING) {
+        if (current.phase == WorkoutPhase.RUNNING && current.pacingMode == PacingMode.METRONOME) {
             clock.updateIntervalNanos(spec.intervalNanos)
         }
     }
@@ -231,7 +311,11 @@ class WorkoutEngine(
                 voiceCoach.speak("检测到重新攀登，已自动恢复节奏")
             }
         }
-        clock.start(spec.intervalNanos)
+        if (current.pacingMode == PacingMode.METRONOME) {
+            clock.start(spec.intervalNanos)
+        } else {
+            clock.stop()
+        }
         if (secondTickerJob?.isActive != true) {
             startSecondTicker()
         }

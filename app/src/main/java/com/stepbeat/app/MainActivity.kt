@@ -53,6 +53,7 @@ import com.stepbeat.app.data.network.WeekendClimbStatusResp
 import com.stepbeat.app.data.repository.PresetCatalog
 import com.stepbeat.app.data.repository.WeeklyCheckInSummary
 import com.stepbeat.app.domain.model.AchievementBadge
+import com.stepbeat.app.domain.model.PacingMode
 import com.stepbeat.app.domain.model.PetAccessory
 import com.stepbeat.app.domain.model.PetCompanionState
 import com.stepbeat.app.domain.model.WorkoutPhase
@@ -200,11 +201,16 @@ private fun StepBeatAppRoot(
     val eventPrefs = remember { context.getSharedPreferences("stepbeat_events", android.content.Context.MODE_PRIVATE) }
     var helmetUnlockedLocal by remember { mutableStateOf(eventPrefs.getBoolean("astronaut_helmet_unlocked", false)) }
     var weekendEvent by remember { mutableStateOf<WeekendClimbStatusResp?>(null) }
+    var selectedPacingMode by remember {
+        mutableStateOf(
+            if (eventPrefs.getString("pacing_mode", "METRONOME") == "STEP_DRIVEN") PacingMode.STEP_DRIVEN else PacingMode.METRONOME,
+        )
+    }
 
     // 应用版本更新提示状态 + 铃铛未读红点持久化（点击后切页/重启不再重复亮起，直到新版本到来）
     val currentAppVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
     val currentVersionChangelog = remember {
-        "• 底部导航栏升级为液态磁吸黑胶囊 + 图标微演绎；\n• 线条小宠进化为活体宠物：自然眨眼、呼吸、飘云/星空与摸头冒爱心；\n• 运动页新增独立 5 柱步频声波、真·心率同频搏动与 Android 16 Live Updates 实时动态兼容；\n• 战报柱状图错峰生长、PB 烫金扫光与热力图触感反馈。"
+        "• 全新双节拍模式自由切换：「🎵 听节拍爬楼」与「👟 爬一阶打一拍」；\n• 随步打拍模式实时感应你的每一步，每爬一个台阶自动触发清脆节拍声、震动、同心波纹与计步；\n• 运动中随时可一键无缝切换两种模式，支持手动点按「记一阶 +1」。"
     }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var hasAutoCheckedUpdate by remember { mutableStateOf(false) }
@@ -412,6 +418,7 @@ private fun StepBeatAppRoot(
                     isZombieMode = spec.isZombieMode,
                     ghostAvgSpm = spec.ghostAvgSpm,
                     ghostLabel = spec.ghostLabel,
+                    pacingMode = selectedPacingMode,
                 )
             }
             try {
@@ -563,6 +570,11 @@ private fun StepBeatAppRoot(
                     petState = petState,
                     latestBuddyNudge = latestBuddyNudge,
                     weekendEvent = weekendEvent,
+                    selectedPacingMode = selectedPacingMode,
+                    onSelectPacingMode = { mode ->
+                        selectedPacingMode = mode
+                        eventPrefs.edit().putString("pacing_mode", mode.name).apply()
+                    },
                     pendingUpdateInfo = pendingUpdateInfo,
                     hasUnreadNotice = hasUnreadBellNotice,
                     currentAppVersion = currentAppVersion,
@@ -976,6 +988,12 @@ private fun StepBeatAppRoot(
                     onToggleBluetoothBlindControl = { enabled ->
                         scope.launch { container.preferencesStore.setBluetoothMediaControl(enabled) }
                     },
+                    onSelectPacingMode = { mode ->
+                        selectedPacingMode = mode
+                        eventPrefs.edit().putString("pacing_mode", mode.name).apply()
+                        container.workoutEngine.setPacingMode(mode)
+                    },
+                    onManualStep = { container.workoutEngine.recordManualStep() },
                     onStepDown = { container.workoutEngine.stepDownLevel() },
                     onStepUp = { container.workoutEngine.stepUpLevel() },
                     onStartBuffer = { container.workoutEngine.startElevatorBuffer() },

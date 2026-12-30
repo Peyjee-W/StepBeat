@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepbeat.app.core.engine.LevelSpec
 import com.stepbeat.app.data.network.CoClimbRoomState
+import com.stepbeat.app.domain.model.PacingMode
 import com.stepbeat.app.domain.model.WorkoutPhase
 import com.stepbeat.app.domain.model.WorkoutSessionState
 import com.stepbeat.app.ui.components.HoldToConfirmPill
@@ -89,6 +90,8 @@ fun WorkoutScreen(
     onPatBuddy: (Long) -> Unit = {},
     onDismissCoachMarks: () -> Unit,
     onToggleBluetoothBlindControl: (Boolean) -> Unit,
+    onSelectPacingMode: (PacingMode) -> Unit = {},
+    onManualStep: () -> Unit = {},
     onStepDown: () -> Unit,
     onStepUp: () -> Unit,
     onStartBuffer: () -> Unit,
@@ -199,6 +202,35 @@ fun WorkoutScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.inkBlack,
                         )
+                    }
+                }
+            }
+
+            // 1.2 运动中随时无缝切换「🎵 听节拍爬楼」与「👟 爬一阶打一拍」
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PacingMode.entries.forEach { mode ->
+                    val active = state.pacingMode == mode
+                    Surface(
+                        shape = StepBeatRadii.Pill,
+                        color = if (active) colors.inkBlack else StepBeatPalette.CardSurface,
+                        border = if (active) null else BorderStroke(1.dp, colors.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(StepBeatRadii.Pill)
+                            .clickable { onSelectPacingMode(mode) },
+                    ) {
+                        Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (mode == PacingMode.METRONOME) "🎵 听节拍爬楼" else "👟 爬一阶打一拍",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (active) StepBeatPalette.PureWhite else colors.inkBlack,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
@@ -374,6 +406,7 @@ fun WorkoutScreen(
                 level = state.currentLevel,
                 spm = state.currentSpm,
                 phase = state.phase,
+                pacingMode = state.pacingMode,
                 beatPulseCount = state.beatPulseCount,
                 lastBeatWasFloorAccent = state.lastBeatWasFloorAccent,
                 bufferRemainingSeconds = state.bufferRemainingSeconds,
@@ -431,13 +464,14 @@ fun WorkoutScreen(
                 }
             }
 
-            // 5. 底部超大果冻挤压双键：「降速 -」（暖杏橘）与「加速 +」（纯黑），按压时弹性推挤相邻宽度
+            // 5. 底部超大果冻挤压双键：跟拍模式显示「降速 - / 加速 +」，随步模式显示「记一阶 +1 / 切回跟拍」
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val canStepDown = state.currentLevel > LevelSpec.MIN_LEVEL
-                val canStepUp = state.currentLevel < LevelSpec.MAX_LEVEL
+                val isStepDriven = state.pacingMode == PacingMode.STEP_DRIVEN
+                val canStepDown = isStepDriven || state.currentLevel > LevelSpec.MIN_LEVEL
+                val canStepUp = isStepDriven || state.currentLevel < LevelSpec.MAX_LEVEL
                 val downInteraction = remember { MutableInteractionSource() }
                 val upInteraction = remember { MutableInteractionSource() }
                 val downPressed by downInteraction.collectIsPressedAsState()
@@ -473,7 +507,7 @@ fun WorkoutScreen(
                             interactionSource = downInteraction,
                             indication = null,
                             enabled = canStepDown,
-                            onClick = onStepDown,
+                            onClick = { if (isStepDriven) onManualStep() else onStepDown() },
                         ),
                 ) {
                     Column(
@@ -482,12 +516,18 @@ fun WorkoutScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = "降速 -",
+                            text = if (isStepDriven) "记一阶 +1" else "降速 -",
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                             color = colors.inkBlack,
                         )
                         Text(
-                            text = if (canStepDown) "Level ${state.currentLevel - 1}" else "已达最低",
+                            text = if (isStepDriven) {
+                                "每步自动感应 · 也可点按"
+                            } else if (canStepDown) {
+                                "Level ${state.currentLevel - 1}"
+                            } else {
+                                "已达最低"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.inkBlack.copy(alpha = 0.78f),
                         )
@@ -506,7 +546,7 @@ fun WorkoutScreen(
                             interactionSource = upInteraction,
                             indication = null,
                             enabled = canStepUp,
-                            onClick = onStepUp,
+                            onClick = { if (isStepDriven) onSelectPacingMode(PacingMode.METRONOME) else onStepUp() },
                         ),
                 ) {
                     Column(
@@ -515,12 +555,18 @@ fun WorkoutScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            text = "加速 +",
+                            text = if (isStepDriven) "切回跟拍" else "加速 +",
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                             color = StepBeatPalette.PureWhite,
                         )
                         Text(
-                            text = if (canStepUp) "Level ${state.currentLevel + 1}" else "已达最高",
+                            text = if (isStepDriven) {
+                                "Level ${state.currentLevel} 固定节拍"
+                            } else if (canStepUp) {
+                                "Level ${state.currentLevel + 1}"
+                            } else {
+                                "已达最高"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = StepBeatPalette.PureWhite.copy(alpha = 0.80f),
                         )

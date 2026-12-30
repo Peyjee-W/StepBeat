@@ -521,7 +521,7 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "提示：已连接手机的小米/华为/佳明等手表手环会自动列出；请在手表或运动健康 App 中开启「心率广播 / 心率推送」即可实时同步心率。",
+                text = "提示：已连接手机的 Keep 手环 / 小米 / 华为 / 佳明等穿戴设备会自动列出；Keep 手环请在 Keep App「设备 → 心率广播」开启广播后即可实时同步心率。",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textSecondary,
             )

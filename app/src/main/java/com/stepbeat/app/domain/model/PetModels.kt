@@ -15,12 +15,18 @@ enum class PetSpecies(val code: String, val displayName: String) {
     }
 }
 
-enum class PetAccessory(val id: String, val label: String, val unlockMeters: Int) {
+enum class PetAccessory(
+    val id: String,
+    val label: String,
+    val unlockMeters: Int,
+    val isEventLimited: Boolean = false,
+) {
     HEADBAND("HEADBAND", "运动发带", 100),
     HEADPHONES("HEADPHONES", "蓝牙耳机", 200),
     SUNGLASSES("SUNGLASSES", "酷黑墨镜", 300),
     CAPE("CAPE", "超人披风", 400),
-    TROPHY("TROPHY", "冠军奖杯", 500);
+    TROPHY("TROPHY", "冠军奖杯", 500),
+    ASTRONAUT_HELMET("ASTRONAUT_HELMET", "宇航员头盔（周末限定）", 0, isEventLimited = true);
 
     companion object {
         fun parseEquipped(csv: String): Set<PetAccessory> {
@@ -65,10 +71,13 @@ data class PetCompanionState(
             speciesCode: String,
             equippedCsv: String,
             records: List<WorkoutRecordEntity>,
+            astronautHelmetUnlocked: Boolean = false,
         ): PetCompanionState {
             val totalMeters = records.sumOf { it.elevationMeters }
             val species = PetSpecies.fromCode(speciesCode)
-            val unlocked = PetAccessory.entries.filter { totalMeters >= it.unlockMeters }.toSet()
+            val unlocked = PetAccessory.entries.filter { acc ->
+                if (acc.isEventLimited) astronautHelmetUnlocked else totalMeters >= acc.unlockMeters
+            }.toSet()
             val equipped = PetAccessory.parseEquipped(equippedCsv).intersect(unlocked)
             val layer = TerrariumAltitudeLayer.forElevation(totalMeters)
 

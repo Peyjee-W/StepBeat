@@ -76,6 +76,25 @@ data class RoomCreateResp(
     val targetFloors: Int = 60,
 )
 
+data class WeekendClimbStatusResp(
+    val weekKey: String = "",
+    val title: String = "全服周末合力登顶",
+    val subtitle: String = "合力爬升 100 万米，冲向空间站",
+    val isActiveWeekend: Boolean = true,
+    val statusLabel: String = "周末限时进行中",
+    val totalMeters: Double = 0.0,
+    val targetMeters: Double = 1_000_000.0,
+    val participantCount: Int = 0,
+    val myMeters: Double = 0.0,
+    val rewardLabel: String = "宇航员头盔（小宠限定装扮）",
+    val helmetUnlocked: Boolean = false,
+)
+
+data class WeekendContributeReq(
+    val meters: Double,
+    val floors: Int,
+)
+
 interface StepBeatRetrofitService {
     @POST("api/buddies/add")
     suspend fun addBuddy(
@@ -110,6 +129,17 @@ interface StepBeatRetrofitService {
         @Header("Authorization") bearer: String,
         @Body req: RoomCreateReq,
     ): Response<RoomCreateResp>
+
+    @GET("api/events/weekend-climb")
+    suspend fun getWeekendClimb(
+        @Header("Authorization") bearer: String?,
+    ): Response<WeekendClimbStatusResp>
+
+    @POST("api/events/weekend-climb/contribute")
+    suspend fun contributeWeekendClimb(
+        @Header("Authorization") bearer: String?,
+        @Body req: WeekendContributeReq,
+    ): Response<WeekendClimbStatusResp>
 }
 
 class StepBeatBuddyApiClient {
@@ -158,6 +188,23 @@ class StepBeatBuddyApiClient {
 
     suspend fun createRoom(baseUrl: String, token: String, goalLabel: String, targetFloors: Int): Result<RoomCreateResp> =
         safeCall { serviceFor(baseUrl).createRoom("Bearer $token", RoomCreateReq(goalLabel = goalLabel, targetFloors = targetFloors)) }
+
+    suspend fun getWeekendClimb(baseUrl: String, token: String): Result<WeekendClimbStatusResp> =
+        safeCall {
+            val auth = if (token.isNotBlank()) "Bearer $token" else null
+            serviceFor(baseUrl).getWeekendClimb(auth)
+        }
+
+    suspend fun contributeWeekendClimb(
+        baseUrl: String,
+        token: String,
+        meters: Double,
+        floors: Int,
+    ): Result<WeekendClimbStatusResp> =
+        safeCall {
+            val auth = if (token.isNotBlank()) "Bearer $token" else null
+            serviceFor(baseUrl).contributeWeekendClimb(auth, WeekendContributeReq(meters = meters, floors = floors))
+        }
 
     private suspend fun <T> safeCall(block: suspend () -> Response<T>): Result<T> {
         return try {

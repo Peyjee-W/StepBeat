@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.stepbeat.app.data.db.entity.WorkoutRecordEntity
 import com.stepbeat.app.data.repository.LandmarkSpec
+import com.stepbeat.app.domain.model.AchievementBadge
 import com.stepbeat.app.ui.theme.StepBeatPalette
 import com.stepbeat.app.ui.theme.StepBeatRadii
 import com.stepbeat.app.ui.theme.StepBeatTheme
@@ -57,6 +58,7 @@ fun TransparentStickerSheet(
     buildingCustomName: String? = null,
     buildingLatitude: Double? = null,
     buildingLongitude: Double? = null,
+    badges: List<AchievementBadge> = emptyList(),
     onDismiss: () -> Unit,
 ) {
     val colors = StepBeatTheme.colors
@@ -69,8 +71,9 @@ fun TransparentStickerSheet(
     val hasCoords = buildingLatitude != null && buildingLongitude != null
     var showLocation by remember { mutableStateOf(hasLocation) }
     var showCoords by remember { mutableStateOf(false) }
+    var showBadgeStamp by remember { mutableStateOf(badges.isNotEmpty()) }
 
-    val previewBitmap = remember(record.id, template, themeMode, accumulatedMeters, showLocation, showCoords, buildingCustomName) {
+    val previewBitmap = remember(record.id, template, themeMode, accumulatedMeters, showLocation, showCoords, showBadgeStamp, buildingCustomName, badges) {
         StickerExporter.renderTransparentSticker(
             record = record,
             landmark = landmark,
@@ -82,6 +85,7 @@ fun TransparentStickerSheet(
             longitude = buildingLongitude,
             showLocationWatermark = showLocation && hasLocation,
             showCoordinates = showCoords && hasCoords,
+            badgeStampText = if (showBadgeStamp) badges.firstOrNull()?.stampText else null,
         )
     }
 
@@ -216,6 +220,28 @@ fun TransparentStickerSheet(
                 }
             }
 
+            if (badges.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "🎁 印上彩蛋徽章（${badges.first().title}）",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.inkBlack,
+                    )
+                    Switch(
+                        checked = showBadgeStamp,
+                        onCheckedChange = { showBadgeStamp = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = StepBeatPalette.PureWhite,
+                            checkedTrackColor = colors.inkBlack,
+                        ),
+                    )
+                }
+            }
+
             // 导出与分享主按钮
             Surface(
                 shape = StepBeatRadii.Pill,
@@ -237,6 +263,7 @@ fun TransparentStickerSheet(
                             longitude = buildingLongitude,
                             showLocationWatermark = showLocation && hasLocation,
                             showCoordinates = showCoords && hasCoords,
+                            badgeStampText = if (showBadgeStamp) badges.firstOrNull()?.stampText else null,
                         )
                         val msg = if (ok) "3x 透明 PNG 贴纸已保存至相册并打开分享" else "导出失败，请重试"
                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()

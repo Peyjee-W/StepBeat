@@ -3,6 +3,7 @@ package com.stepbeat.app.ui.screens.buddies
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepbeat.app.data.network.BuddyRankItem
+import com.stepbeat.app.domain.model.AchievementBadge
+import com.stepbeat.app.domain.model.HandDrawnBadgeIcon
 import com.stepbeat.app.ui.theme.StepBeatPalette
 import com.stepbeat.app.ui.theme.StepBeatRadii
 import com.stepbeat.app.ui.theme.StepBeatTheme
@@ -53,6 +56,7 @@ fun BuddyHubScreen(
     isLoggedIn: Boolean,
     myBuddyCode: String,
     ranking: List<BuddyRankItem>,
+    unlockedBadges: List<AchievementBadge> = emptyList(),
     onOpenAuth: () -> Unit,
     onAddBuddy: (String) -> Unit,
     onNudgeBuddy: (Long, String) -> Unit,
@@ -115,6 +119,43 @@ fun BuddyHubScreen(
                     color = colors.inkBlack,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                 )
+            }
+        }
+
+        // 个人彩蛋成就徽章展示墙
+        if (unlockedBadges.isNotEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = StepBeatRadii.StandardCard,
+                color = StepBeatPalette.CardSurface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "🏅 我的爬楼勋章墙（已解锁 ${unlockedBadges.size} 枚）",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.inkBlack,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        unlockedBadges.forEach { badge ->
+                            Surface(shape = StepBeatRadii.Pill, color = badge.bgColor) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    HandDrawnBadgeIcon(badge = badge, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(badge.title, style = MaterialTheme.typography.labelMedium, color = colors.inkBlack)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

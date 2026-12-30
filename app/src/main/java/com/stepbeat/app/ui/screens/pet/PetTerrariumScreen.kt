@@ -199,7 +199,12 @@ fun PetTerrariumScreen(
                             Column {
                                 Text(acc.label, style = MaterialTheme.typography.titleSmall, color = colors.inkBlack)
                                 Text(
-                                    text = if (unlocked) "已解锁（${acc.unlockMeters}m 达成）" else "累计爬升 ${acc.unlockMeters}m 解锁（还差 ${remaining}m）",
+                                    text = when {
+                                        acc.isEventLimited && unlocked -> "已解锁（全服周末合力登顶限定奖励）"
+                                        acc.isEventLimited -> "参与全服「周末合力登顶」活动即可解锁"
+                                        unlocked -> "已解锁（${acc.unlockMeters}m 达成）"
+                                        else -> "累计爬升 ${acc.unlockMeters}m 解锁（还差 ${remaining}m）"
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.textSecondary,
                                 )

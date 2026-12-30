@@ -5,6 +5,7 @@ import os
 import secrets
 import time
 from collections import defaultdict, deque
+from datetime import datetime, timedelta, timezone
 from typing import Deque, Dict, List, Optional
 
 import jwt
@@ -213,6 +214,17 @@ class AppConfig(Base):
     __tablename__ = "app_config"
     key = Column(String(64), primary_key=True)
     value = Column(Text, nullable=False)
+    updated_at = Column(Integer, nullable=False)
+
+
+class WeekendEventContribution(Base):
+    __tablename__ = "weekend_event_contributions"
+    __table_args__ = (UniqueConstraint("week_key", "actor_key", name="uq_weekend_actor"),)
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    week_key = Column(String(16), nullable=False, index=True)
+    actor_key = Column(String(64), nullable=False)
+    meters = Column(Float, nullable=False, default=0.0)
+    floors = Column(Integer, nullable=False, default=0)
     updated_at = Column(Integer, nullable=False)
 
 
@@ -487,7 +499,7 @@ room_manager = RoomConnectionManager()
 # FastAPI App & Routes
 # =========================================================================
 
-app = FastAPI(title="StepBeat Cloud & Buddy API", version="3.1.1")
+app = FastAPI(title="StepBeat Cloud & Buddy API", version="3.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -591,7 +603,7 @@ async def on_startup():
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "service": "stepbeat-api", "version": "3.1.1", "time": int(time.time())}
+    return {"status": "ok", "service": "stepbeat-api", "version": "3.2.0", "time": int(time.time())}
 
 
 async def _read_app_version_config(db: AsyncSession) -> dict:
@@ -1102,6 +1114,127 @@ async def room_websocket(websocket: WebSocket, room_code: str, token: str = ""):
         await room_manager.disconnect(room_code, user_id)
     except Exception:
         await room_manager.disconnect(room_code, user_id)
+
+
+# =========================================================================
+# 5.5 全服「周末合力登顶」限时共爬活动（无需加好友，零社交压力）
+# =========================================================================
+
+WEEKEND_TARGET_METERS = 1_000_000.0
+
+
+class WeekendContributeRequest(BaseModel):
+    meters: float = Field(ge=0.0, le=50000.0)
+    floors: int = Field(ge=0, le=5000)
+
+
+def _current_weekend_meta() -> tuple[str, bool, str]:
+    tz_cn = timezone(timedelta(hours=8))
+    now_cn = datetime.now(tz_cn)
+    iso = now_cn.isocalendar()
+    week_key = f"{iso.year}-W{iso.week:02d}"
+    is_weekend = now_cn.weekday() >= 4  # 周五(4) ~ 周日(6)
+    status_label = "周末限时进行中" if is_weekend else "周五开启 · 提前热身可计入"
+    return week_key, is_weekend, status_label
+
+
+def _optional_actor_key(request: Request, authorization: Optional[str]) -> str:
+    if authorization and authorization.startswith("Bearer "):
+        token = authorization.removeprefix("Bearer ").strip()
+        try:
+            payload = jwt.decode(token, SECRET_KEY, algorithms=[JWT_ALGORITHM])
+            uid = payload.get("sub")
+            if uid:
+                return f"u:{uid}"
+        except Exception:
+            pass
+    return f"ip:{hashlib.sha256(_client_ip(request).encode('utf-8')).hexdigest()[:16]}"
+
+
+async def _build_weekend_status(db: AsyncSession, actor_key: str) -> dict:
+    week_key, is_weekend, status_label = _current_weekend_meta()
+    agg = (
+        await db.execute(
+            select(
+                func.coalesce(func.sum(WeekendEventContribution.meters), 0.0),
+                func.count(WeekendEventContribution.id),
+            ).where(WeekendEventContribution.week_key == week_key)
+        )
+    ).one()
+    total_meters = round(float(agg[0] or 0.0), 1)
+    participants = int(agg[1] or 0)
+
+    mine = (
+        await db.execute(
+            select(WeekendEventContribution).where(
+                WeekendEventContribution.week_key == week_key,
+                WeekendEventContribution.actor_key == actor_key,
+            )
+        )
+    ).scalar_one_or_none()
+    my_meters = round(float(mine.meters), 1) if mine else 0.0
+    # 参与贡献或全服达标后自动解锁限定版小宠宇航员头盔
+    helmet_unlocked = (my_meters > 0.0 and total_meters >= WEEKEND_TARGET_METERS) or (my_meters >= 10.0)
+
+    return {
+        "weekKey": week_key,
+        "title": "全服周末合力登顶",
+        "subtitle": "合力爬升 100 万米，冲向空间站",
+        "isActiveWeekend": is_weekend,
+        "statusLabel": status_label,
+        "totalMeters": total_meters,
+        "targetMeters": WEEKEND_TARGET_METERS,
+        "participantCount": participants,
+        "myMeters": my_meters,
+        "rewardLabel": "宇航员头盔（小宠限定装扮）",
+        "helmetUnlocked": helmet_unlocked,
+    }
+
+
+@app.get("/api/events/weekend-climb")
+async def get_weekend_climb(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    actor_key = _optional_actor_key(request, authorization)
+    return await _build_weekend_status(db, actor_key)
+
+
+@app.post("/api/events/weekend-climb/contribute")
+async def contribute_weekend_climb(
+    req: WeekendContributeRequest,
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    week_key, _, _ = _current_weekend_meta()
+    actor_key = _optional_actor_key(request, authorization)
+    now_ms = int(time.time() * 1000)
+    row = (
+        await db.execute(
+            select(WeekendEventContribution).where(
+                WeekendEventContribution.week_key == week_key,
+                WeekendEventContribution.actor_key == actor_key,
+            )
+        )
+    ).scalar_one_or_none()
+    if row:
+        row.meters = float(row.meters) + float(req.meters)
+        row.floors = int(row.floors) + int(req.floors)
+        row.updated_at = now_ms
+    else:
+        db.add(
+            WeekendEventContribution(
+                week_key=week_key,
+                actor_key=actor_key,
+                meters=float(req.meters),
+                floors=int(req.floors),
+                updated_at=now_ms,
+            )
+        )
+    await db.commit()
+    return await _build_weekend_status(db, actor_key)
 
 
 # =========================================================================

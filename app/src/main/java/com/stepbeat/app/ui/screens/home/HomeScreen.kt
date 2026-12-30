@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.stepbeat.app.core.update.AppUpdateInfo
+import com.stepbeat.app.data.network.WeekendClimbStatusResp
 import com.stepbeat.app.data.repository.LandmarkSpec
 import com.stepbeat.app.data.repository.PresetCatalog
 import com.stepbeat.app.data.repository.WeeklyCheckInSummary
@@ -80,6 +82,9 @@ fun HomeScreen(
     activeBuildingSteps: Int,
     petState: PetCompanionState,
     latestBuddyNudge: String? = null,
+    weekendEvent: WeekendClimbStatusResp? = null,
+    pendingUpdateInfo: AppUpdateInfo? = null,
+    onDownloadAppUpdate: (AppUpdateInfo) -> Unit = {},
     onOpenPetTerrarium: () -> Unit,
     onOpenBuddyHub: () -> Unit,
     onOpenBuildingPicker: () -> Unit,
@@ -159,7 +164,7 @@ fun HomeScreen(
                         )
                     }
                 }
-                if (hasUnreadNotice || sessionState.isActiveSession) {
+                if (hasUnreadNotice || sessionState.isActiveSession || pendingUpdateInfo != null) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -309,6 +314,16 @@ fun HomeScreen(
 
         // 3. 本周打卡卡片（纯白 24dp + 极淡细描边，接入 Room 真实打卡数据）
         WeeklyCheckInCard(weeklySummary = weeklySummary)
+
+        // 3.2 全服「周末合力登顶」限时共爬活动卡（零社交压力，每爬一层实时汇入全服进度）
+        if (weekendEvent != null) {
+            Spacer(modifier = Modifier.height(14.dp))
+            WeekendGlobalClimbCard(
+                event = weekendEvent,
+                onJoinNow = { onStartFreeWorkout(8, "周末全服登顶") },
+                onOpenPetWardrobe = onOpenPetTerrarium,
+            )
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -528,6 +543,11 @@ fun HomeScreen(
             sessionState = sessionState,
             weeklySummary = weeklySummary,
             isLoggedIn = !userNickname.isNullOrBlank(),
+            pendingUpdateInfo = pendingUpdateInfo,
+            onDownloadAppUpdate = { info ->
+                showNotificationsDialog = false
+                onDownloadAppUpdate(info)
+            },
             onDismiss = { showNotificationsDialog = false },
             onPrimaryAction = {
                 showNotificationsDialog = false
@@ -542,10 +562,106 @@ fun HomeScreen(
 }
 
 @Composable
+private fun WeekendGlobalClimbCard(
+    event: WeekendClimbStatusResp,
+    onJoinNow: () -> Unit,
+    onOpenPetWardrobe: () -> Unit,
+) {
+    val colors = StepBeatTheme.colors
+    val pct = ((event.totalMeters / event.targetMeters.coerceAtLeast(1.0)).coerceIn(0.0, 1.0) * 100.0)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(StepBeatRadii.StandardCard)
+            .clickable(onClick = if (event.helmetUnlocked) onOpenPetWardrobe else onJoinNow),
+        shape = StepBeatRadii.StandardCard,
+        color = colors.pastelLavender,
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "🚀 ${event.title}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.inkBlack,
+                )
+                Surface(shape = StepBeatRadii.Pill, color = colors.inkBlack) {
+                    Text(
+                        text = event.statusLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StepBeatPalette.PureWhite,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
+            Text(
+                text = "${event.subtitle} · 已有 ${event.participantCount} 位阶拍人参与",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.inkBlack.copy(alpha = 0.78f),
+            )
+
+            // 进度条
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(StepBeatRadii.Pill)
+                    .background(Color.White.copy(alpha = 0.7f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction = (pct / 100.0).toFloat().coerceIn(0.04f, 1f))
+                        .height(10.dp)
+                        .clip(StepBeatRadii.Pill)
+                        .background(colors.inkBlack),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "全服 ${"%.0f".format(event.totalMeters)}m / ${"%.0f".format(event.targetMeters / 1000.0)}km（你已贡献 ${"%.1f".format(event.myMeters)}m）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkBlack,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = StepBeatRadii.Pill,
+                    color = if (event.helmetUnlocked) colors.apricotOrange else StepBeatPalette.CardSurface,
+                ) {
+                    Text(
+                        text = if (event.helmetUnlocked) "🪐 已解锁宇航员头盔" else "🎁 赢宇航员头盔",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkBlack,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeNotificationsDialog(
     sessionState: WorkoutSessionState,
     weeklySummary: WeeklyCheckInSummary,
     isLoggedIn: Boolean,
+    pendingUpdateInfo: AppUpdateInfo? = null,
+    onDownloadAppUpdate: (AppUpdateInfo) -> Unit = {},
     onDismiss: () -> Unit,
     onPrimaryAction: () -> Unit,
 ) {
@@ -563,6 +679,49 @@ private fun HomeNotificationsDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (pendingUpdateInfo != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = StepBeatRadii.MetricCard,
+                        color = colors.pastelApricot,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "✨ 发现新版本 v${pendingUpdateInfo.latestVersion}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.inkBlack,
+                                )
+                                Surface(
+                                    shape = StepBeatRadii.Pill,
+                                    color = colors.inkBlack,
+                                    modifier = Modifier
+                                        .clip(StepBeatRadii.Pill)
+                                        .clickable { onDownloadAppUpdate(pendingUpdateInfo) },
+                                ) {
+                                    Text(
+                                        text = "立即更新",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StepBeatPalette.PureWhite,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "当前 v${pendingUpdateInfo.currentVersion}，点击即可下载安装最新版。",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                }
                 NoticeItemCard(
                     bgColor = colors.pastelLavender,
                     title = if (sessionState.isActiveSession) {

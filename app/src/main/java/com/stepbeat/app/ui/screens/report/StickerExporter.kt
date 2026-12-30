@@ -49,6 +49,7 @@ object StickerExporter {
         longitude: Double? = null,
         showLocationWatermark: Boolean = true,
         showCoordinates: Boolean = false,
+        badgeStampText: String? = null,
     ): Boolean {
         return try {
             val bitmap = renderTransparentSticker(
@@ -62,6 +63,7 @@ object StickerExporter {
                 longitude = longitude,
                 showLocationWatermark = showLocationWatermark,
                 showCoordinates = showCoordinates,
+                badgeStampText = badgeStampText,
             )
             val fileName = "StepBeat_Sticker_${template.name.lowercase()}_${record.id}.png"
             savePngToGallery(context, bitmap, fileName)
@@ -118,6 +120,7 @@ object StickerExporter {
         longitude: Double? = null,
         showLocationWatermark: Boolean = true,
         showCoordinates: Boolean = false,
+        badgeStampText: String? = null,
     ): Bitmap {
         val (w, h) = when (template) {
             StickerTemplate.VERTICAL_STATS -> 900 to 1260
@@ -276,6 +279,24 @@ object StickerExporter {
                 primaryColor = primary,
                 secondaryColor = secondary,
             )
+        }
+        // 可选彩蛋成就徽章印章（位于左下角，与右下角地点水印平衡）
+        val stamp = badgeStampText?.trim()?.takeIf { it.isNotBlank() }
+        if (stamp != null) {
+            val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = primary
+                textSize = 32f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val tw = badgePaint.measureText(stamp)
+            val rect = RectF(80f, h - 142f, 80f + tw + 56f, h - 76f)
+            val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = primary
+                style = Paint.Style.STROKE
+                strokeWidth = 4.5f
+            }
+            canvas.drawRoundRect(rect, 33f, 33f, pillPaint)
+            canvas.drawText(stamp, rect.left + 28f, rect.bottom - 20f, badgePaint)
         }
         return bmp
     }

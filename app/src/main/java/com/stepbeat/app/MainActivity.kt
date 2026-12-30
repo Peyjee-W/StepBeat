@@ -43,8 +43,10 @@ import com.stepbeat.app.data.db.entity.WorkoutRecordEntity
 import com.stepbeat.app.data.network.BuddyRankItem
 import com.stepbeat.app.data.network.EverestTeamInfo
 import com.stepbeat.app.data.network.GhostShareReq
+import com.stepbeat.app.data.network.WeekendClimbStatusResp
 import com.stepbeat.app.data.repository.PresetCatalog
 import com.stepbeat.app.data.repository.WeeklyCheckInSummary
+import com.stepbeat.app.domain.model.AchievementBadge
 import com.stepbeat.app.domain.model.PetAccessory
 import com.stepbeat.app.domain.model.PetCompanionState
 import com.stepbeat.app.domain.model.WorkoutPhase
@@ -188,10 +190,37 @@ private fun StepBeatAppRoot(
     var buddyRanking by remember { mutableStateOf<List<BuddyRankItem>>(emptyList()) }
     var latestBuddyNudge by remember { mutableStateOf<String?>(null) }
 
+    // 全服「周末合力登顶」限时共爬活动状态 + 宇航员头盔本地持久化解锁标志
+    val eventPrefs = remember { context.getSharedPreferences("stepbeat_events", android.content.Context.MODE_PRIVATE) }
+    var helmetUnlockedLocal by remember { mutableStateOf(eventPrefs.getBoolean("astronaut_helmet_unlocked", false)) }
+    var weekendEvent by remember { mutableStateOf<WeekendClimbStatusResp?>(null) }
+
     // 应用版本更新提示状态
     val currentAppVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var hasAutoCheckedUpdate by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    fun openUpdateDownload(target: AppUpdateInfo) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.downloadUrl)))
+        }.onFailure {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.releasePageUrl)))
+            }
+        }
+    }
+
+    LaunchedEffect(authState.serverBaseUrl, authState.token) {
+        container.buddyApiClient.getWeekendClimb(authState.serverBaseUrl, authState.token)
+            .onSuccess { ev ->
+                weekendEvent = ev
+                if (ev.helmetUnlocked && !helmetUnlockedLocal) {
+                    helmetUnlockedLocal = true
+                    eventPrefs.edit().putBoolean("astronaut_helmet_unlocked", true).apply()
+                }
+            }
+    }
 
     LaunchedEffect(authState.serverBaseUrl) {
         if (!hasAutoCheckedUpdate) {
@@ -200,12 +229,21 @@ private fun StepBeatAppRoot(
             val found = AppUpdateChecker.checkForUpdate(context, authState.serverBaseUrl)
             if (found != null) {
                 pendingUpdateInfo = found
+                showUpdateDialog = true
             }
         }
     }
 
-    val petState = remember(userPrefs.petType, userPrefs.equippedAccessoriesCsv, allRecords) {
-        PetCompanionState.compute(userPrefs.petType, userPrefs.equippedAccessoriesCsv, allRecords)
+    val petState = remember(userPrefs.petType, userPrefs.equippedAccessoriesCsv, allRecords, helmetUnlockedLocal) {
+        PetCompanionState.compute(
+            speciesCode = userPrefs.petType,
+            equippedCsv = userPrefs.equippedAccessoriesCsv,
+            records = allRecords,
+            astronautHelmetUnlocked = helmetUnlockedLocal,
+        )
+    }
+    val allUnlockedBadges = remember(allRecords, weeklySummary.streakDays) {
+        AchievementBadge.evaluateAllUnlocked(allRecords, weeklySummary.streakDays)
     }
     val healthConnectStatus = remember { container.healthConnectManager.checkStatus() }
 
@@ -410,6 +448,22 @@ private fun StepBeatAppRoot(
                 }
             }
             WidgetUpdater.refreshAll(context)
+            // 自动将本次爬升汇入全服「周末合力登顶」活动进度
+            if (snapshot.elevationMeters > 0.0 || snapshot.completedFloors > 0) {
+                container.buddyApiClient.contributeWeekendClimb(
+                    baseUrl = authState.serverBaseUrl,
+                    token = authState.token,
+                    meters = snapshot.elevationMeters,
+                    floors = snapshot.completedFloors,
+                ).onSuccess { ev ->
+                    weekendEvent = ev
+                    if (ev.helmetUnlocked && !helmetUnlockedLocal) {
+                        helmetUnlockedLocal = true
+                        eventPrefs.edit().putBoolean("astronaut_helmet_unlocked", true).apply()
+                        Toast.makeText(context, "🪐 恭喜解锁限定小宠装扮「宇航员头盔」！", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
             if (authState.isLoggedIn) {
                 triggerCloudSync(showToast = false)
             }
@@ -479,6 +533,9 @@ private fun StepBeatAppRoot(
                     activeBuildingSteps = defaultBuilding?.stepsPerFloor ?: userPrefs.stepsPerFloor,
                     petState = petState,
                     latestBuddyNudge = latestBuddyNudge,
+                    weekendEvent = weekendEvent,
+                    pendingUpdateInfo = pendingUpdateInfo,
+                    onDownloadAppUpdate = { openUpdateDownload(it) },
                     onOpenPetTerrarium = { navController.navigate(ROUTE_PET) },
                     onOpenBuddyHub = {
                         refreshBuddyRankAndTeam()
@@ -716,6 +773,7 @@ private fun StepBeatAppRoot(
                             val found = AppUpdateChecker.checkForUpdate(context, authState.serverBaseUrl)
                             if (found != null) {
                                 pendingUpdateInfo = found
+                                showUpdateDialog = true
                             } else {
                                 Toast.makeText(context, "当前已是最新版本 v$currentAppVersion", Toast.LENGTH_SHORT).show()
                             }
@@ -789,6 +847,7 @@ private fun StepBeatAppRoot(
                     isLoggedIn = authState.isLoggedIn,
                     myBuddyCode = authState.buddyCode,
                     ranking = buddyRanking,
+                    unlockedBadges = allUnlockedBadges,
                     onOpenAuth = { navController.navigate(ROUTE_AUTH) },
                     onAddBuddy = { code ->
                         scope.launch {
@@ -929,6 +988,9 @@ private fun StepBeatAppRoot(
                         buildings.firstOrNull { it.id == record.buildingId }
                     }
                     val customName = record.buildingName.takeIf { it.isNotBlank() } ?: matchedBuilding?.name
+                    val droppedBadges = remember(record.id, allRecords, weeklySummary.streakDays) {
+                        AchievementBadge.evaluateForRecord(record, allRecords, weeklySummary.streakDays)
+                    }
 
                     ReportScreen(
                         record = record,
@@ -938,6 +1000,7 @@ private fun StepBeatAppRoot(
                         buildingLatitude = matchedBuilding?.latitude,
                         buildingLongitude = matchedBuilding?.longitude,
                         showFoodRewardOnEnter = justFinished,
+                        droppedBadges = droppedBadges,
                         onShareGhostChallenge = {
                             if (!authState.isLoggedIn) {
                                 Toast.makeText(context, "请先登录云账号再生成影子战书口令", Toast.LENGTH_SHORT).show()
@@ -1107,21 +1170,15 @@ private fun StepBeatAppRoot(
         )
     }
 
-    // 发现新版本更新提示弹窗
-    pendingUpdateInfo?.let { info ->
+    // 发现新版本更新提示弹窗（关闭后仍保留在首页右上角铃铛通知中）
+    val dialogInfo = pendingUpdateInfo
+    if (showUpdateDialog && dialogInfo != null) {
         AppUpdateDialog(
-            info = info,
-            onDismiss = { pendingUpdateInfo = null },
+            info = dialogInfo,
+            onDismiss = { showUpdateDialog = false },
             onDownloadNow = { target ->
-                pendingUpdateInfo = null
-                runCatching {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target.downloadUrl))
-                    context.startActivity(intent)
-                }.onFailure {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target.releasePageUrl)))
-                    }
-                }
+                showUpdateDialog = false
+                openUpdateDownload(target)
             },
         )
     }

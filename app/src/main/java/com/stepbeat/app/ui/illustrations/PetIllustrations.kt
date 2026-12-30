@@ -334,6 +334,44 @@ fun PetTerrariumCanvas(
             drawLine(ink, Offset(tx, ty + unit * 0.18f), Offset(tx, ty + unit * 0.38f), lineW)
             drawLine(ink, Offset(tx - unit * 0.18f, ty + unit * 0.38f), Offset(tx + unit * 0.18f, ty + unit * 0.38f), lineW)
         }
+
+        // 11. 周末全服登顶限定配饰：宇航员玻璃头盔
+        if (PetAccessory.ASTRONAUT_HELMET in equipped) {
+            val helmetR = unit * 1.24f
+            // 半透明淡蓝玻璃面罩
+            drawCircle(
+                color = StepBeatPalette.Periwinkle.copy(alpha = 0.16f),
+                radius = helmetR,
+                center = Offset(cx, headY - unit * 0.04f),
+            )
+            // 外圈极简黑线头盔轮廓
+            drawCircle(
+                color = ink,
+                radius = helmetR,
+                center = Offset(cx, headY - unit * 0.04f),
+                style = stroke,
+            )
+            // 玻璃高光弧线
+            val glare = Path().apply {
+                moveTo(cx - helmetR * 0.66f, headY - helmetR * 0.46f)
+                quadraticTo(cx - helmetR * 0.40f, headY - helmetR * 0.78f, cx - helmetR * 0.08f, headY - helmetR * 0.76f)
+            }
+            drawPath(glare, Color.White.copy(alpha = 0.85f), style = Stroke(width = lineW * 1.15f, cap = StrokeCap.Round))
+            // 金属颈环
+            drawRoundRect(
+                color = StepBeatPalette.ApricotOrange,
+                topLeft = Offset(cx - unit * 0.82f, headY + unit * 0.78f),
+                size = Size(unit * 1.64f, unit * 0.24f),
+                cornerRadius = CornerRadius(12f, 12f),
+            )
+            drawRoundRect(
+                color = ink,
+                topLeft = Offset(cx - unit * 0.82f, headY + unit * 0.78f),
+                size = Size(unit * 1.64f, unit * 0.24f),
+                cornerRadius = CornerRadius(12f, 12f),
+                style = stroke,
+            )
+        }
     }
 }
 

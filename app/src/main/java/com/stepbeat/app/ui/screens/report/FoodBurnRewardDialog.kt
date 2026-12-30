@@ -40,7 +40,7 @@ import com.stepbeat.app.ui.theme.StepBeatRadii
 import com.stepbeat.app.ui.theme.StepBeatTheme
 import kotlin.math.abs
 
-enum class FoodVisualType { MILK_TEA, BOWL, SAUSAGE, EGG_TART, CHICKEN, CAKE, COFFEE, HOTPOT }
+enum class FoodVisualType { MILK_TEA, BOWL, SAUSAGE, EGG_TART, CHICKEN, CAKE, COFFEE, HOTPOT, MINI_SNACK }
 
 data class BurnFoodItem(
     val id: String,
@@ -49,6 +49,7 @@ data class BurnFoodItem(
     val kcalPerUnit: Int,
     val visual: FoodVisualType,
     val cardColor: Color,
+    val isMiniSnack: Boolean = false,
 )
 
 object FoodBurnCatalog {
@@ -64,25 +65,49 @@ object FoodBurnCatalog {
         BurnFoodItem("hotpot", "牛油火锅", "顿", 650, FoodVisualType.HOTPOT, StepBeatPalette.PastelApricot),
     )
 
-    /** 自动匹配最接近 0.8~2.5 倍数量的美食 */
+    /** 微热量趣味零食兜底库（< 30 kcal 时自动启用，杜绝 0.1 杯奶茶这种生硬小数） */
+    val MINI_SNACKS: List<BurnFoodItem> = listOf(
+        BurnFoodItem("strawberry", "新鲜大草莓", "颗", 4, FoodVisualType.MINI_SNACK, StepBeatPalette.PastelApricot, true),
+        BurnFoodItem("pistachio", "原味开心果", "颗", 5, FoodVisualType.MINI_SNACK, StepBeatPalette.PastelMint, true),
+        BurnFoodItem("orange_slice", "甜脆砂糖橘", "瓣", 8, FoodVisualType.MINI_SNACK, StepBeatPalette.PastelApricot, true),
+        BurnFoodItem("wangzai", "旺仔小馒头", "颗", 12, FoodVisualType.MINI_SNACK, StepBeatPalette.PastelBlue, true),
+        BurnFoodItem("seaweed", "脆烤海苔片", "片", 15, FoodVisualType.MINI_SNACK, StepBeatPalette.PastelMint, true),
+        BurnFoodItem("rabbit_candy", "大白兔奶糖", "颗", 20, FoodVisualType.MINI_SNACK, StepBeatPalette.PastelLavender, true),
+    )
+
+    /** 自动匹配最合适的美食（< 30 kcal 自动切入微零食库） */
     fun bestMatchFor(kcal: Int): BurnFoodItem {
-        val safeKcal = kcal.coerceAtLeast(20)
+        if (kcal < 30) {
+            val safe = kcal.coerceAtLeast(1)
+            return MINI_SNACKS.minByOrNull { f -> abs((safe.toDouble() / f.kcalPerUnit) - 1.5) } ?: MINI_SNACKS.first()
+        }
         val inSweetSpot = ALL.filter { f ->
-            val ratio = safeKcal.toDouble() / f.kcalPerUnit
+            val ratio = kcal.toDouble() / f.kcalPerUnit
             ratio in 0.8..2.5
         }
         val pool = inSweetSpot.ifEmpty { ALL }
-        return pool.minByOrNull { f -> abs((safeKcal.toDouble() / f.kcalPerUnit) - 1.25) } ?: ALL.first()
+        return pool.minByOrNull { f -> abs((kcal.toDouble() / f.kcalPerUnit) - 1.25) } ?: ALL.first()
     }
 
-    fun nextFood(current: BurnFoodItem): BurnFoodItem {
-        val idx = ALL.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
-        return ALL[(idx + 1) % ALL.size]
+    fun nextFood(current: BurnFoodItem, kcal: Int = 100): BurnFoodItem {
+        val list = if (kcal < 30 || current.isMiniSnack) MINI_SNACKS else ALL
+        val idx = list.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+        return list[(idx + 1) % list.size]
+    }
+
+    fun formatQuantity(kcal: Int, food: BurnFoodItem): String {
+        return if (food.isMiniSnack) {
+            val count = kotlin.math.round(kcal.toDouble() / food.kcalPerUnit).toInt().coerceAtLeast(1)
+            "$count"
+        } else {
+            val qty = (kcal.toDouble() / food.kcalPerUnit).coerceAtLeast(0.5)
+            "%.1f".format(qty)
+        }
     }
 
     fun formatAchievementText(kcal: Int, food: BurnFoodItem): String {
-        val qty = (kcal.toDouble() / food.kcalPerUnit).coerceAtLeast(0.1)
-        return "🔥 刚刚燃烧 $kcal kcal ≈ 彻底消灭了 ${"%.1f".format(qty)} ${food.unit}${food.name}！"
+        val qtyStr = formatQuantity(kcal, food)
+        return "🔥 刚刚燃烧 $kcal kcal ≈ 消灭了 $qtyStr ${food.unit}${food.name}！"
     }
 }
 
@@ -109,7 +134,7 @@ fun FoodBurnRewardDialog(
         )
     }
 
-    val qty = (caloriesKcal.toDouble() / food.kcalPerUnit).coerceAtLeast(0.1)
+    val qtyStr = FoodBurnCatalog.formatQuantity(caloriesKcal, food)
 
     Dialog(onDismissRequest = onAccept) {
         Surface(
@@ -151,7 +176,7 @@ fun FoodBurnRewardDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "彻底消灭了 ${"%.1f".format(qty)} ${food.unit}${food.name}！",
+                    text = "彻底消灭了 $qtyStr ${food.unit}${food.name}！",
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.inkBlack,
                     textAlign = TextAlign.Center,
@@ -280,6 +305,28 @@ fun HandDrawnFoodIllustration(
                 drawLine(ink, Offset(w * 0.16f, h * 0.64f), Offset(w * 0.84f, h * 0.64f), lineW)
                 drawCircle(StepBeatPalette.ApricotOrange, radius = w * 0.11f, center = Offset(w * 0.50f, h * 0.34f))
                 drawCircle(ink, radius = w * 0.11f, center = Offset(w * 0.50f, h * 0.34f), style = stroke)
+            }
+
+            FoodVisualType.MINI_SNACK -> {
+                // 极简手绘草莓/糖果小零食
+                val berry = Path().apply {
+                    moveTo(w * 0.50f, h * 0.86f)
+                    cubicTo(w * 0.22f, h * 0.70f, w * 0.16f, h * 0.36f, w * 0.50f, h * 0.30f)
+                    cubicTo(w * 0.84f, h * 0.36f, w * 0.78f, h * 0.70f, w * 0.50f, h * 0.86f)
+                    close()
+                }
+                drawPath(berry, Color.White)
+                drawPath(berry, ink, style = stroke)
+                // 小叶子
+                drawLine(ink, Offset(w * 0.50f, h * 0.30f), Offset(w * 0.34f, h * 0.18f), lineW, StrokeCap.Round)
+                drawLine(ink, Offset(w * 0.50f, h * 0.30f), Offset(w * 0.66f, h * 0.18f), lineW, StrokeCap.Round)
+                drawLine(ink, Offset(w * 0.50f, h * 0.30f), Offset(w * 0.50f, h * 0.14f), lineW, StrokeCap.Round)
+                // 草莓籽小点
+                listOf(
+                    Offset(w * 0.42f, h * 0.50f),
+                    Offset(w * 0.58f, h * 0.50f),
+                    Offset(w * 0.50f, h * 0.66f),
+                ).forEach { drawCircle(ink, radius = w * 0.032f, center = it) }
             }
 
             else -> {

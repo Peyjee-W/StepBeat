@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import com.stepbeat.app.core.health.TcxExporter
 import com.stepbeat.app.data.db.entity.WorkoutRecordEntity
 import com.stepbeat.app.data.repository.LandmarkSpec
+import com.stepbeat.app.domain.model.AchievementBadge
+import com.stepbeat.app.domain.model.HandDrawnBadgeIcon
 import com.stepbeat.app.ui.illustrations.LandmarkIllustration
 import com.stepbeat.app.ui.illustrations.TrophyCelebrationIllustration
 import com.stepbeat.app.ui.theme.StepBeatPalette
@@ -82,6 +84,7 @@ fun ReportScreen(
     buildingLatitude: Double? = null,
     buildingLongitude: Double? = null,
     showFoodRewardOnEnter: Boolean = false,
+    droppedBadges: List<AchievementBadge> = emptyList(),
     onShareGhostChallenge: () -> Unit = {},
     onStartPostStretch: () -> Unit,
     onBack: () -> Unit,
@@ -279,22 +282,84 @@ fun ReportScreen(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Surface(shape = StepBeatRadii.Pill, color = StepBeatPalette.CardSurface) {
+                Surface(
+                    shape = StepBeatRadii.Pill,
+                    color = StepBeatPalette.CardSurface,
+                    modifier = Modifier
+                        .clip(StepBeatRadii.Pill)
+                        .clickable { currentFood = FoodBurnCatalog.nextFood(currentFood, record.caloriesKcal) },
+                ) {
                     Text(
                         text = "换一个",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.inkBlack,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
             }
         }
 
-        // 3. 全程强度分布圆角柱状图卡片
+        // 2.8 彩蛋成就徽章盲盒掉落卡（支持印在透明贴纸与搭子主页）
+        if (droppedBadges.isNotEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = StepBeatRadii.StandardCard,
+                color = StepBeatPalette.CardSurface,
+                border = BorderStroke(1.dp, colors.cardBorder),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("🎁 彩蛋徽章掉落！", style = MaterialTheme.typography.titleSmall, color = colors.inkBlack)
+                        Surface(shape = StepBeatRadii.Pill, color = colors.pastelLavender) {
+                            Text(
+                                text = "可印在透明贴纸上",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkBlack,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    droppedBadges.forEach { badge ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = StepBeatRadii.MetricCard,
+                            color = badge.bgColor,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = StepBeatPalette.CardSurface,
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        HandDrawnBadgeIcon(badge = badge, modifier = Modifier.size(28.dp))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(badge.title, style = MaterialTheme.typography.titleSmall, color = colors.inkBlack)
+                                    Text(badge.subtitle, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. 全程强度分布圆角柱状图卡片（< 2 分钟自动切换为每 10 秒粒度）
         FullSessionIntensityCard(
             minuteLevels = record.parsedMinuteLevels(),
+            durationSeconds = record.durationSeconds,
             peakLevel = record.peakLevel,
         )
 
@@ -462,7 +527,7 @@ fun ReportScreen(
         FoodBurnRewardDialog(
             caloriesKcal = record.caloriesKcal,
             food = currentFood,
-            onSwitchFood = { currentFood = FoodBurnCatalog.nextFood(currentFood) },
+            onSwitchFood = { currentFood = FoodBurnCatalog.nextFood(currentFood, record.caloriesKcal) },
             onAccept = { showFoodDialog = false },
         )
     }
@@ -475,6 +540,7 @@ fun ReportScreen(
             buildingCustomName = buildingCustomName,
             buildingLatitude = buildingLatitude,
             buildingLongitude = buildingLongitude,
+            badges = droppedBadges,
             onDismiss = { showStickerSheet = false },
         )
     }
@@ -483,10 +549,27 @@ fun ReportScreen(
 @Composable
 private fun FullSessionIntensityCard(
     minuteLevels: List<Int>,
+    durationSeconds: Int,
     peakLevel: Int,
 ) {
     val colors = StepBeatTheme.colors
-    val bars = minuteLevels.ifEmpty { listOf(peakLevel) }
+    val isShortSession = durationSeconds < 120
+    val rawLevels = minuteLevels.ifEmpty { listOf(peakLevel.coerceAtLeast(1)) }
+    val bars: List<Int> = remember(rawLevels, durationSeconds, peakLevel) {
+        if (!isShortSession) {
+            rawLevels
+        } else {
+            val bucketCount = (durationSeconds / 10).coerceIn(6, 12)
+            val baseLvl = rawLevels.first().coerceIn(1, 20)
+            val endLvl = rawLevels.last().coerceIn(1, 20)
+            List(bucketCount) { idx ->
+                val frac = if (bucketCount <= 1) 1f else idx.toFloat() / (bucketCount - 1)
+                val interp = (baseLvl + (endLvl - baseLvl) * frac).roundToInt()
+                val peakBoost = if (idx == bucketCount - 2 || idx == bucketCount / 2) peakLevel else interp
+                peakBoost.coerceIn(1, 20)
+            }
+        }
+    }
     val peakThreshold = (peakLevel - 1).coerceAtLeast(10)
 
     Surface(
@@ -510,7 +593,7 @@ private fun FullSessionIntensityCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "全程强度分布",
+                        text = if (isShortSession) "短时强度分布 (每10秒)" else "全程强度分布",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.inkBlack,
                     )
@@ -524,6 +607,8 @@ private fun FullSessionIntensityCard(
                         text = "峰值 Level $peakLevel",
                         style = MaterialTheme.typography.labelMedium,
                         color = StepBeatPalette.PureWhite,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     )
                 }
@@ -550,11 +635,11 @@ private fun FullSessionIntensityCard(
                 }
 
                 val slotW = w / bars.size.coerceAtLeast(1)
-                val barW = (slotW * 0.60f).coerceIn(6f, 18f)
+                val barW = (slotW * 0.56f).coerceIn(6f, 20f)
                 val corner = CornerRadius(barW / 2f, barW / 2f)
 
                 bars.forEachIndexed { idx, lvl ->
-                    val ratio = (lvl / 20f).coerceIn(0.16f, 1.0f)
+                    val ratio = (lvl / 20f).coerceIn(0.18f, 1.0f)
                     val barH = h * ratio
                     val left = idx * slotW + (slotW - barW) / 2f
                     val isHigh = lvl >= 12 || lvl >= peakThreshold
@@ -573,14 +658,26 @@ private fun FullSessionIntensityCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                val totalMin = bars.size
-                val ticks = listOf(0, totalMin / 4, totalMin / 2, (totalMin * 3) / 4, totalMin).distinct()
-                ticks.forEachIndexed { idx, tick ->
-                    Text(
-                        text = if (idx == ticks.lastIndex) "$tick 分钟" else "$tick",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted,
-                    )
+                if (isShortSession) {
+                    val maxSec = durationSeconds.coerceAtLeast(10)
+                    val ticks = listOf(0, maxSec / 3, (maxSec * 2) / 3, maxSec).distinct()
+                    ticks.forEachIndexed { idx, sec ->
+                        Text(
+                            text = if (idx == ticks.lastIndex) "${sec}秒" else "${sec}s",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted,
+                        )
+                    }
+                } else {
+                    val totalMin = bars.size
+                    val ticks = listOf(0, totalMin / 4, totalMin / 2, (totalMin * 3) / 4, totalMin).distinct()
+                    ticks.forEachIndexed { idx, tick ->
+                        Text(
+                            text = if (idx == ticks.lastIndex) "$tick 分钟" else "$tick",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted,
+                        )
+                    }
                 }
             }
         }

@@ -1,7 +1,14 @@
 package com.stepbeat.app.ui.illustrations
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -12,6 +19,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import com.stepbeat.app.ui.motion.rememberReducedMotion
 import com.stepbeat.app.ui.theme.StepBeatPalette
 
 private val Ink = StepBeatPalette.InkBlack
@@ -71,10 +80,52 @@ fun RunnerAvatarIllustration(modifier: Modifier = Modifier) {
 }
 
 /**
- * 图 1 Hero 卡片右侧：踩阶梯奔跑的极简黑白线条小人 + 声波 + 音符 + 星光
+ * 图 1 Hero 卡片右侧：踩阶梯奔跑的极简黑白线条小人 + 声波 + 音符 + 星光（60fps 轻盈待机踩步与悬浮动画）
  */
 @Composable
 fun HeroClimbingRunnerIllustration(modifier: Modifier = Modifier) {
+    val reducedMotion = rememberReducedMotion()
+    val bob: Float
+    val noteFloat: Float
+    val sparkleScale: Float
+    if (reducedMotion) {
+        bob = 0f
+        noteFloat = 0f
+        sparkleScale = 1f
+    } else {
+        val transition = rememberInfiniteTransition(label = "hero_runner_idle")
+        val b by transition.animateFloat(
+            initialValue = -3.5f,
+            targetValue = 3.5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 760, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "runner_bob",
+        )
+        val n by transition.animateFloat(
+            initialValue = -5f,
+            targetValue = 4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "note_float",
+        )
+        val s by transition.animateFloat(
+            initialValue = 0.80f,
+            targetValue = 1.18f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 980, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "sparkle_scale",
+        )
+        bob = b
+        noteFloat = n
+        sparkleScale = s
+    }
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -92,71 +143,73 @@ fun HeroClimbingRunnerIllustration(modifier: Modifier = Modifier) {
             drawFloatingStep(origin, Size(w * 0.24f, h * 0.10f), stroke)
         }
 
-        // 小人腿部（前迈 + 后蹬）
-        val backLeg = Path().apply {
-            moveTo(w * 0.42f, h * 0.49f)
-            lineTo(w * 0.30f, h * 0.64f)
-            lineTo(w * 0.22f, h * 0.76f)
-        }
-        val frontLeg = Path().apply {
-            moveTo(w * 0.48f, h * 0.49f)
-            lineTo(w * 0.60f, h * 0.48f)
-            lineTo(w * 0.62f, h * 0.62f)
-        }
-        drawPath(backLeg, color = Ink, style = Stroke(width = lineW * 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(backLeg, color = Color.White, style = Stroke(width = lineW * 1.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(frontLeg, color = Ink, style = Stroke(width = lineW * 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(frontLeg, color = Color.White, style = Stroke(width = lineW * 1.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        // 小人主体（轻盈上下踩步律动）
+        withTransform({ translate(top = bob) }) {
+            val backLeg = Path().apply {
+                moveTo(w * 0.42f, h * 0.49f)
+                lineTo(w * 0.30f, h * 0.64f)
+                lineTo(w * 0.22f, h * 0.76f)
+            }
+            val frontLeg = Path().apply {
+                moveTo(w * 0.48f, h * 0.49f)
+                lineTo(w * 0.60f, h * 0.48f)
+                lineTo(w * 0.62f, h * 0.62f)
+            }
+            drawPath(backLeg, color = Ink, style = Stroke(width = lineW * 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(backLeg, color = Color.White, style = Stroke(width = lineW * 1.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(frontLeg, color = Ink, style = Stroke(width = lineW * 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(frontLeg, color = Color.White, style = Stroke(width = lineW * 1.1f, cap = StrokeCap.Round, join = StrokeJoin.Round))
 
-        // 黑色运动短裤
-        val shorts = Path().apply {
-            moveTo(w * 0.37f, h * 0.44f)
-            lineTo(w * 0.52f, h * 0.44f)
-            lineTo(w * 0.55f, h * 0.54f)
-            lineTo(w * 0.35f, h * 0.54f)
-            close()
-        }
-        drawPath(shorts, color = Ink)
+            // 黑色运动短裤
+            val shorts = Path().apply {
+                moveTo(w * 0.37f, h * 0.44f)
+                lineTo(w * 0.52f, h * 0.44f)
+                lineTo(w * 0.55f, h * 0.54f)
+                lineTo(w * 0.35f, h * 0.54f)
+                close()
+            }
+            drawPath(shorts, color = Ink)
 
-        // 白色上衣躯干
-        val torso = Path().apply {
-            moveTo(w * 0.41f, h * 0.26f)
-            lineTo(w * 0.55f, h * 0.26f)
-            lineTo(w * 0.52f, h * 0.45f)
-            lineTo(w * 0.37f, h * 0.45f)
-            close()
-        }
-        drawPath(torso, color = Color.White)
-        drawPath(torso, color = Ink, style = stroke)
+            // 白色上衣躯干
+            val torso = Path().apply {
+                moveTo(w * 0.41f, h * 0.26f)
+                lineTo(w * 0.55f, h * 0.26f)
+                lineTo(w * 0.52f, h * 0.45f)
+                lineTo(w * 0.37f, h * 0.45f)
+                close()
+            }
+            drawPath(torso, color = Color.White)
+            drawPath(torso, color = Ink, style = stroke)
 
-        // 摆动手臂
-        val backArm = Path().apply {
-            moveTo(w * 0.41f, h * 0.30f)
-            lineTo(w * 0.28f, h * 0.37f)
-            lineTo(w * 0.23f, h * 0.44f)
-        }
-        val frontArm = Path().apply {
-            moveTo(w * 0.54f, h * 0.30f)
-            lineTo(w * 0.65f, h * 0.32f)
-            lineTo(w * 0.70f, h * 0.20f)
-        }
-        drawPath(backArm, color = Ink, style = stroke)
-        drawPath(frontArm, color = Ink, style = stroke)
+            // 摆动手臂
+            val backArm = Path().apply {
+                moveTo(w * 0.41f, h * 0.30f)
+                lineTo(w * 0.28f, h * 0.37f)
+                lineTo(w * 0.23f, h * 0.44f)
+            }
+            val frontArm = Path().apply {
+                moveTo(w * 0.54f, h * 0.30f)
+                lineTo(w * 0.65f, h * 0.32f)
+                lineTo(w * 0.70f, h * 0.20f)
+            }
+            drawPath(backArm, color = Ink, style = stroke)
+            drawPath(frontArm, color = Ink, style = stroke)
 
-        // 头部 + 发型
-        drawCircle(color = Color.White, radius = w * 0.068f, center = Offset(w * 0.49f, h * 0.17f))
-        drawCircle(color = Ink, radius = w * 0.068f, center = Offset(w * 0.49f, h * 0.17f), style = stroke)
-        drawCircle(color = Ink, radius = w * 0.045f, center = Offset(w * 0.46f, h * 0.12f))
+            // 头部 + 发型
+            drawCircle(color = Color.White, radius = w * 0.068f, center = Offset(w * 0.49f, h * 0.17f))
+            drawCircle(color = Ink, radius = w * 0.068f, center = Offset(w * 0.49f, h * 0.17f), style = stroke)
+            drawCircle(color = Ink, radius = w * 0.045f, center = Offset(w * 0.46f, h * 0.12f))
+        }
 
         // 声波条（左侧 + 右侧）
         drawMiniSoundwave(Offset(w * 0.04f, h * 0.52f), w * 0.18f, h * 0.12f, lineW)
         drawMiniSoundwave(Offset(w * 0.74f, h * 0.31f), w * 0.20f, h * 0.14f, lineW)
 
-        // 四角星光与音符
-        drawSparkle(Offset(w * 0.72f, h * 0.10f), w * 0.045f, stroke)
-        drawSparkle(Offset(w * 0.10f, h * 0.70f), w * 0.032f, stroke)
-        drawMusicNote(Offset(w * 0.20f, h * 0.17f), w * 0.065f, lineW)
-        drawMusicNote(Offset(w * 0.84f, h * 0.18f), w * 0.055f, lineW)
+        // 四角星光闪烁与漂浮音符
+        drawSparkle(Offset(w * 0.72f, h * 0.10f), w * 0.045f * sparkleScale, stroke)
+        drawSparkle(Offset(w * 0.10f, h * 0.70f), w * 0.032f * (2f - sparkleScale), stroke)
+        drawMusicNote(Offset(w * 0.20f, h * 0.17f + noteFloat), w * 0.065f, lineW)
+        drawMusicNote(Offset(w * 0.84f, h * 0.18f - noteFloat * 0.8f), w * 0.055f, lineW)
     }
 }
 

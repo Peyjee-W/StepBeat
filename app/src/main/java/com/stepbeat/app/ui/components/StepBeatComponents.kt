@@ -1,9 +1,25 @@
 package com.stepbeat.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.stepbeat.app.ui.motion.ExpressiveSprings
+import com.stepbeat.app.ui.motion.KineticRollingIntText
+import com.stepbeat.app.ui.motion.MilestoneStarBurst
+import com.stepbeat.app.ui.motion.WavyProgressIndicator
+import com.stepbeat.app.ui.motion.levelTemperatureColor
+import com.stepbeat.app.ui.motion.rememberReducedMotion
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,8 +53,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -274,20 +293,58 @@ fun MetronomePulseCard(
     beatPulseCount: Long,
     lastBeatWasFloorAccent: Boolean,
     bufferRemainingSeconds: Int,
+    bufferTotalSeconds: Int = 45,
     upcomingShiftNotice: String? = null,
     onSkipBuffer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = StepBeatTheme.colors
+    val reducedMotion = rememberReducedMotion()
     val pulseProgress = remember { Animatable(0f) }
+    val spmBumpScale = remember { Animatable(1f) }
+    var floorBurstCounter by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+
+    // 随强度档位平滑呼吸过渡的色温（热身蓝 → 燃脂紫 → 冲刺橘）
+    val targetTempColor = remember(level) { levelTemperatureColor(level) }
+    val animatedCardColor by animateColorAsState(
+        targetValue = if (phase == WorkoutPhase.ELEVATOR_BUFFER) colors.periwinkle else targetTempColor,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "temp_card_color",
+    )
+
+    val auraShift = if (reducedMotion) {
+        0.5f
+    } else {
+        val t = rememberInfiniteTransition(label = "aura_drift")
+        val v by t.animateFloat(
+            initialValue = 0.2f,
+            targetValue = 0.8f,
+            animationSpec = infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "aura_x",
+        )
+        v
+    }
 
     LaunchedEffect(beatPulseCount) {
         if (beatPulseCount > 0L && phase == WorkoutPhase.RUNNING) {
-            pulseProgress.snapTo(0f)
-            pulseProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-            )
+            if (lastBeatWasFloorAccent) {
+                floorBurstCounter++
+            }
+            if (!reducedMotion) {
+                pulseProgress.snapTo(0f)
+                spmBumpScale.snapTo(1.06f)
+                kotlinx.coroutines.coroutineScope {
+                    launch {
+                        spmBumpScale.animateTo(1f, ExpressiveSprings.BouncyFloat)
+                    }
+                    launch {
+                        pulseProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -296,10 +353,21 @@ fun MetronomePulseCard(
             .fillMaxWidth()
             .height(216.dp)
             .clip(StepBeatRadii.HeroCard)
-            .background(colors.periwinkle),
+            .background(animatedCardColor),
     ) {
-        // 同心圆白环 + 动态扩散脉冲环
+        // 流动柔光氛围层 + 同心圆白环 + 动态扩散脉冲环
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val auraCenter = Offset(size.width * auraShift, size.height * 0.28f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.34f), Color.Transparent),
+                    center = auraCenter,
+                    radius = size.maxDimension * 0.65f,
+                ),
+                radius = size.maxDimension * 0.65f,
+                center = auraCenter,
+            )
+
             val center = Offset(size.width / 2f, size.height / 2f)
             val baseRadius = size.minDimension * 0.34f
 
@@ -338,18 +406,34 @@ fun MetronomePulseCard(
             }
         }
 
-        // 左右两侧极简手绘黑白矢量线条装饰
+        // 整层里程碑星星粒子爆发
+        MilestoneStarBurst(
+            triggerKey = floorBurstCounter,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // 左右两侧极简手绘黑白矢量线条装饰（随节拍微脉冲）
         DashboardStairsDecor(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 6.dp)
-                .size(width = 74.dp, height = 112.dp),
+                .size(width = 74.dp, height = 112.dp)
+                .graphicsLayer {
+                    val s = 1f + (spmBumpScale.value - 1f) * 0.8f
+                    scaleX = s
+                    scaleY = s
+                },
         )
         DashboardSoundwaveDecor(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 6.dp)
-                .size(width = 78.dp, height = 112.dp),
+                .size(width = 78.dp, height = 112.dp)
+                .graphicsLayer {
+                    val s = 1f + (spmBumpScale.value - 1f) * 1.1f
+                    scaleX = s
+                    scaleY = s
+                },
         )
 
         // 中央内容区
@@ -373,10 +457,17 @@ fun MetronomePulseCard(
                 )
             }
 
-            // 中央超大数字（SPM 或 缓冲倒计时）
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (phase == WorkoutPhase.ELEVATOR_BUFFER) "${bufferRemainingSeconds}s" else "$spm",
+            // 中央超大机械滚轮动态数字 + 节拍微脉冲
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = spmBumpScale.value
+                    scaleY = spmBumpScale.value
+                },
+            ) {
+                KineticRollingIntText(
+                    value = if (phase == WorkoutPhase.ELEVATOR_BUFFER) bufferRemainingSeconds else spm,
+                    suffix = if (phase == WorkoutPhase.ELEVATOR_BUFFER) "s" else "",
                     style = MaterialTheme.typography.displayLarge,
                     color = colors.inkBlack,
                 )
@@ -391,19 +482,34 @@ fun MetronomePulseCard(
                 )
             }
 
-            // 底部纯白提示胶囊
+            // 底部流动波浪进度条（乘梯缓冲）或纯白节拍提示胶囊
             if (phase == WorkoutPhase.ELEVATOR_BUFFER) {
-                Surface(
-                    shape = StepBeatRadii.Pill,
-                    color = colors.inkBlack,
-                    modifier = Modifier.clickable(onClick = onSkipBuffer),
+                Column(
+                    modifier = Modifier.padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        text = "下楼完成 · 提前恢复 →",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = StepBeatPalette.PureWhite,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                    val bufRatio = (bufferRemainingSeconds.toFloat() / bufferTotalSeconds.coerceAtLeast(1)).coerceIn(0.05f, 1f)
+                    WavyProgressIndicator(
+                        progress = bufRatio,
+                        activeColor = colors.inkBlack,
+                        trackColor = Color.White.copy(alpha = 0.65f),
+                        strokeWidth = 5.dp,
+                        waveAmplitude = 2.5.dp,
+                        speedMultiplier = 1.1f,
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        shape = StepBeatRadii.Pill,
+                        color = colors.inkBlack,
+                        modifier = Modifier.clickable(onClick = onSkipBuffer),
+                    ) {
+                        Text(
+                            text = "下楼完成 · 提前恢复 →",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = StepBeatPalette.PureWhite,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             } else {
                 Surface(
@@ -438,7 +544,8 @@ fun MetronomePulseCard(
 }
 
 /**
- * 长按确认胶囊按钮（支持 0.8s 长按暂停 / 1.5s 防误触解锁），附实时填充进度条反馈
+ * 长按蓄力环胶囊按钮（0.7s 长按暂停 / 1.5s 防误触解锁）：
+ * 手指按住时边缘进度环实时收紧，伴随渐快轻微哒哒触觉反馈，不看屏幕也能盲操感知进度。
  */
 @Composable
 fun HoldToConfirmPill(
@@ -448,13 +555,14 @@ fun HoldToConfirmPill(
     modifier: Modifier = Modifier,
     leadingIcon: @Composable (() -> Unit)? = null,
     backgroundColor: Color = StepBeatPalette.CardSurface,
-    progressColor: Color = StepBeatPalette.InkBlack.copy(alpha = 0.14f),
+    progressColor: Color = StepBeatPalette.InkBlack,
     contentColor: Color = StepBeatPalette.InkBlack,
     borderColor: Color? = StepBeatPalette.CardStroke,
     enabled: Boolean = true,
 ) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
 
     Surface(
         modifier = modifier
@@ -464,6 +572,15 @@ fun HoldToConfirmPill(
                 detectTapGestures(
                     onPress = {
                         var completed = false
+                        val tickJob: Job = scope.launch {
+                            var step = 0
+                            while (!completed) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val interval = (220L - step * 30L).coerceAtLeast(80L)
+                                delay(interval)
+                                step++
+                            }
+                        }
                         val animJob: Job = scope.launch {
                             progress.snapTo(0f)
                             progress.animateTo(
@@ -471,13 +588,16 @@ fun HoldToConfirmPill(
                                 animationSpec = tween(durationMillis = holdDurationMs, easing = LinearEasing),
                             )
                             completed = true
+                            tickJob.cancel()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onConfirmed()
                             progress.snapTo(0f)
                         }
                         tryAwaitRelease()
                         if (!completed) {
                             animJob.cancel()
-                            scope.launch { progress.animateTo(0f, tween(150)) }
+                            tickJob.cancel()
+                            scope.launch { progress.animateTo(0f, ExpressiveSprings.QuickFloat) }
                         }
                     },
                 )
@@ -491,12 +611,25 @@ fun HoldToConfirmPill(
             contentAlignment = Alignment.Center,
         ) {
             if (progress.value > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .align(Alignment.CenterStart)
-                        .background(progressColor.copy(alpha = (0.18f + 0.35f * progress.value))),
-                )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val p = progress.value
+                    // 内部柔和蓄力填充
+                    drawRoundRect(
+                        color = progressColor.copy(alpha = 0.14f + 0.22f * p),
+                        topLeft = Offset.Zero,
+                        size = Size(size.width * p, size.height),
+                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                    )
+                    // 边缘蓄力收紧环
+                    val ringW = 4.5f + 3f * p
+                    drawRoundRect(
+                        color = progressColor.copy(alpha = 0.85f),
+                        topLeft = Offset(ringW / 2f, ringW / 2f),
+                        size = Size(size.width - ringW, size.height - ringW),
+                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                        style = Stroke(width = ringW),
+                    )
+                }
             }
             Row(
                 modifier = Modifier.padding(horizontal = 14.dp),

@@ -12,6 +12,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -198,7 +204,7 @@ private fun StepBeatAppRoot(
     // 应用版本更新提示状态 + 铃铛未读红点持久化（点击后切页/重启不再重复亮起，直到新版本到来）
     val currentAppVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
     val currentVersionChangelog = remember {
-        "• 优化长楼栋名防超框与首页搭子入口防挤压；\n• 新增地点支持在切换抽屉中直接编辑与删除；\n• 铃铛红点阅读后持久消隐，每次更新同步展示版本动态；\n• 包含微零食换算、每10秒强度图、彩蛋徽章、年度热力图与周末全服共爬。"
+        "• 全新 Material 3 Expressive 物理弹簧动效、按钮果冻挤压与流动正弦波浪进度条；\n• 运动页新增机械滚轮动态数字、随强度呼吸的流动色温卡、整层星星粒子与长按蓄力环；\n• 首页爬楼小人 60fps 活体律动、打卡路径描边动画与陀螺仪 3D 微视差；\n• 遵循系统无障碍减弱动态效果设置，省电丝滑。"
     }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var hasAutoCheckedUpdate by remember { mutableStateOf(false) }
@@ -530,6 +536,22 @@ private fun StepBeatAppRoot(
         NavHost(
             navController = navController,
             startDestination = BottomNavTab.HOME.route,
+            enterTransition = {
+                fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = FastOutSlowInEasing))
+            },
+            exitTransition = {
+                fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                    scaleOut(targetScale = 0.98f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+            },
+            popEnterTransition = {
+                fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                    scaleIn(initialScale = 0.97f, animationSpec = tween(240, easing = FastOutSlowInEasing))
+            },
+            popExitTransition = {
+                fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                    scaleOut(targetScale = 0.96f, animationSpec = tween(200, easing = FastOutSlowInEasing))
+            },
         ) {
             composable(BottomNavTab.HOME.route) {
                 HomeScreen(

@@ -50,6 +50,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +63,9 @@ import com.stepbeat.app.domain.model.AchievementBadge
 import com.stepbeat.app.domain.model.HandDrawnBadgeIcon
 import com.stepbeat.app.ui.illustrations.LandmarkIllustration
 import com.stepbeat.app.ui.illustrations.TrophyCelebrationIllustration
+import com.stepbeat.app.ui.motion.MilestoneStarBurst
+import com.stepbeat.app.ui.motion.WavyProgressIndicator
+import com.stepbeat.app.ui.motion.rememberGyroParallaxOffset
 import com.stepbeat.app.ui.theme.StepBeatPalette
 import com.stepbeat.app.ui.theme.StepBeatRadii
 import com.stepbeat.app.ui.theme.StepBeatTheme
@@ -174,7 +178,8 @@ fun ReportScreen(
             }
         }
 
-        // 2. 香芋紫庆祝主卡（自适应最小高度，杜绝底部胶囊裁切与 NEW PB 换行）
+        // 2. 香芋紫庆祝主卡（陀螺仪微视差 + 新纪录星星粒子爆发）
+        val heroParallax = rememberGyroParallaxOffset(maxOffsetPx = 10f)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -187,10 +192,20 @@ fun ReportScreen(
                 )
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
+            if (record.isNewPb) {
+                MilestoneStarBurst(
+                    triggerKey = record.id.toInt().coerceAtLeast(1),
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
             TrophyCelebrationIllustration(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .size(width = 136.dp, height = 144.dp),
+                    .size(width = 136.dp, height = 144.dp)
+                    .graphicsLayer {
+                        translationX = heroParallax.x
+                        translationY = heroParallax.y
+                    },
             )
 
             Column(
@@ -791,23 +806,15 @@ fun LandmarkProgressCard(
                     val pillWidth = 50.dp
                     val clampedOffset = ((trackWidth - pillWidth) * ratio).coerceAtLeast(0.dp)
 
-                    // 轨道底色
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(14.dp)
-                            .clip(StepBeatRadii.Pill)
-                            .background(colors.cardBorder),
-                    ) {
-                        // 长春花蓝填充条
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(ratio.coerceAtLeast(0.06f))
-                                .height(14.dp)
-                                .clip(StepBeatRadii.Pill)
-                                .background(colors.periwinkle),
-                        )
-                    }
+                    // 流动正弦波浪进度条
+                    WavyProgressIndicator(
+                        progress = ratio.coerceAtLeast(0.06f),
+                        activeColor = colors.periwinkle,
+                        trackColor = colors.cardBorder,
+                        strokeWidth = 7.dp,
+                        waveAmplitude = 2.5.dp,
+                        speedMultiplier = 1.0f,
+                    )
 
                     // 悬浮纯黑百分比胶囊
                     Surface(

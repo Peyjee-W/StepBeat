@@ -2,9 +2,12 @@ package com.stepbeat.app.ui.screens.workout
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +64,9 @@ import com.stepbeat.app.ui.illustrations.FlameLineIcon
 import com.stepbeat.app.ui.illustrations.FootprintsLineIcon
 import com.stepbeat.app.ui.illustrations.MountainLineIcon
 import com.stepbeat.app.ui.illustrations.StairsUpLineIcon
+import com.stepbeat.app.ui.motion.ExpressiveSprings
+import com.stepbeat.app.ui.motion.KineticRollingIntText
+import com.stepbeat.app.ui.motion.squishyPress
 import com.stepbeat.app.ui.theme.StepBeatPalette
 import com.stepbeat.app.ui.theme.StepBeatRadii
 import com.stepbeat.app.ui.theme.StepBeatTheme
@@ -324,7 +330,7 @@ fun WorkoutScreen(
                 currentMinuteIndex = state.currentMinuteIndex,
             )
 
-            // 3. 中央长春花蓝节拍同心圆脉冲卡
+            // 3. 中央随强度呼吸色温的节拍同心圆脉冲卡
             MetronomePulseCard(
                 level = state.currentLevel,
                 spm = state.currentSpm,
@@ -332,11 +338,12 @@ fun WorkoutScreen(
                 beatPulseCount = state.beatPulseCount,
                 lastBeatWasFloorAccent = state.lastBeatWasFloorAccent,
                 bufferRemainingSeconds = state.bufferRemainingSeconds,
+                bufferTotalSeconds = state.bufferTotalSeconds,
                 upcomingShiftNotice = state.upcomingShiftNotice,
                 onSkipBuffer = onSkipBuffer,
             )
 
-            // 4. 2×2 马卡龙浅色数据小卡（浅紫/浅蓝/浅薄荷/浅杏）
+            // 4. 2×2 马卡龙浅色数据小卡（机械滚轮动态数字）
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -345,6 +352,7 @@ fun WorkoutScreen(
                     MetricMacaronCard(
                         title = "已爬楼层",
                         value = "${state.completedFloors}",
+                        intValue = state.completedFloors,
                         unit = "层",
                         backgroundColor = colors.pastelLavender,
                         icon = { StairsUpLineIcon(modifier = Modifier.size(28.dp)) },
@@ -353,6 +361,7 @@ fun WorkoutScreen(
                     MetricMacaronCard(
                         title = "总台阶数",
                         value = "${state.totalSteps}",
+                        intValue = state.totalSteps,
                         unit = "步",
                         backgroundColor = colors.pastelBlue,
                         icon = { FootprintsLineIcon(modifier = Modifier.size(28.dp)) },
@@ -374,6 +383,7 @@ fun WorkoutScreen(
                     MetricMacaronCard(
                         title = "消耗热量",
                         value = "${state.caloriesKcal.toInt()}",
+                        intValue = state.caloriesKcal.toInt(),
                         unit = "kcal",
                         backgroundColor = colors.pastelApricot,
                         icon = { FlameLineIcon(modifier = Modifier.size(28.dp)) },
@@ -382,22 +392,50 @@ fun WorkoutScreen(
                 }
             }
 
-            // 5. 底部超大并排胶囊双键：「降速 -」（暖杏橘）与「加速 +」（纯黑）
+            // 5. 底部超大果冻挤压双键：「降速 -」（暖杏橘）与「加速 +」（纯黑），按压时弹性推挤相邻宽度
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val canStepDown = state.currentLevel > LevelSpec.MIN_LEVEL
                 val canStepUp = state.currentLevel < LevelSpec.MAX_LEVEL
+                val downInteraction = remember { MutableInteractionSource() }
+                val upInteraction = remember { MutableInteractionSource() }
+                val downPressed by downInteraction.collectIsPressedAsState()
+                val upPressed by upInteraction.collectIsPressedAsState()
+                val downWeight by animateFloatAsState(
+                    targetValue = when {
+                        downPressed -> 1.12f
+                        upPressed -> 0.90f
+                        else -> 1f
+                    },
+                    animationSpec = ExpressiveSprings.BouncyFloat,
+                    label = "down_w",
+                )
+                val upWeight by animateFloatAsState(
+                    targetValue = when {
+                        upPressed -> 1.12f
+                        downPressed -> 0.90f
+                        else -> 1f
+                    },
+                    animationSpec = ExpressiveSprings.BouncyFloat,
+                    label = "up_w",
+                )
 
                 Surface(
                     shape = StepBeatRadii.Pill,
                     color = if (canStepDown) colors.apricotOrange else colors.apricotOrange.copy(alpha = 0.45f),
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(downWeight)
                         .height(70.dp)
+                        .squishyPress(downInteraction, pressedScale = 0.95f)
                         .clip(StepBeatRadii.Pill)
-                        .clickable(enabled = canStepDown, onClick = onStepDown),
+                        .clickable(
+                            interactionSource = downInteraction,
+                            indication = null,
+                            enabled = canStepDown,
+                            onClick = onStepDown,
+                        ),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -421,10 +459,16 @@ fun WorkoutScreen(
                     shape = StepBeatRadii.Pill,
                     color = if (canStepUp) colors.inkBlack else colors.inkBlack.copy(alpha = 0.45f),
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(upWeight)
                         .height(70.dp)
+                        .squishyPress(upInteraction, pressedScale = 0.95f)
                         .clip(StepBeatRadii.Pill)
-                        .clickable(enabled = canStepUp, onClick = onStepUp),
+                        .clickable(
+                            interactionSource = upInteraction,
+                            indication = null,
+                            enabled = canStepUp,
+                            onClick = onStepUp,
+                        ),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -722,6 +766,7 @@ private fun MetricMacaronCard(
     backgroundColor: Color,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    intValue: Int? = null,
 ) {
     val colors = StepBeatTheme.colors
     Surface(
@@ -745,11 +790,19 @@ private fun MetricMacaronCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.inkBlack,
-                    )
+                    if (intValue != null) {
+                        KineticRollingIntText(
+                            value = intValue,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.inkBlack,
+                        )
+                    } else {
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.inkBlack,
+                        )
+                    }
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = unit,

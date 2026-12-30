@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,10 @@ import com.stepbeat.app.ui.illustrations.HeroClimbingRunnerIllustration
 import com.stepbeat.app.ui.illustrations.LandmarkIllustration
 import com.stepbeat.app.ui.illustrations.PetTerrariumCanvas
 import com.stepbeat.app.ui.illustrations.RunnerAvatarIllustration
+import com.stepbeat.app.ui.motion.AnimatedCheckmarkCanvas
+import com.stepbeat.app.ui.motion.WavyProgressIndicator
+import com.stepbeat.app.ui.motion.rememberGyroParallaxOffset
+import com.stepbeat.app.ui.motion.squishyPress
 import com.stepbeat.app.ui.theme.StepBeatPalette
 import com.stepbeat.app.ui.theme.StepBeatRadii
 import com.stepbeat.app.ui.theme.StepBeatTheme
@@ -227,14 +233,17 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 2. 今日爬楼计划 Hero 卡片（长春花淡蓝 #9EB1F6）
+        // 2. 今日爬楼计划 Hero 卡片（长春花淡蓝 #9EB1F6 + 陀螺仪 3D 微视差 + 60fps 活体爬楼小人）
+        val heroParallax = rememberGyroParallaxOffset(maxOffsetPx = 10f)
+        val heroInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(186.dp)
+                .squishyPress(heroInteraction, pressedScale = 0.97f)
                 .clip(StepBeatRadii.HeroCard)
                 .background(colors.periwinkle)
-                .clickable {
+                .clickable(interactionSource = heroInteraction, indication = null) {
                     if (sessionState.isActiveSession) {
                         onResumeActiveWorkout()
                     } else {
@@ -246,7 +255,11 @@ fun HomeScreen(
             HeroClimbingRunnerIllustration(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .size(width = 162.dp, height = 152.dp),
+                    .size(width = 162.dp, height = 152.dp)
+                    .graphicsLayer {
+                        translationX = heroParallax.x
+                        translationY = heroParallax.y
+                    },
             )
 
             Column(
@@ -401,10 +414,16 @@ fun HomeScreen(
         ) {
             HomeCategory.entries.forEach { category ->
                 val selected = category == selectedCategory
+                val chipInteraction = remember(category) { MutableInteractionSource() }
                 Surface(
                     shape = StepBeatRadii.Pill,
                     color = if (selected) colors.inkBlack else colors.subtleChipBg,
-                    modifier = Modifier.clickable { selectedCategory = category },
+                    modifier = Modifier
+                        .squishyPress(chipInteraction, pressedScale = 0.92f)
+                        .clip(StepBeatRadii.Pill)
+                        .clickable(interactionSource = chipInteraction, indication = null) {
+                            selectedCategory = category
+                        },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
@@ -615,22 +634,15 @@ private fun WeekendGlobalClimbCard(
                 color = colors.inkBlack.copy(alpha = 0.78f),
             )
 
-            // 进度条
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(StepBeatRadii.Pill)
-                    .background(Color.White.copy(alpha = 0.7f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction = (pct / 100.0).toFloat().coerceIn(0.04f, 1f))
-                        .height(10.dp)
-                        .clip(StepBeatRadii.Pill)
-                        .background(colors.inkBlack),
-                )
-            }
+            // 流动正弦波浪进度条
+            WavyProgressIndicator(
+                progress = (pct / 100.0).toFloat().coerceIn(0.05f, 1f),
+                activeColor = colors.inkBlack,
+                trackColor = Color.White.copy(alpha = 0.7f),
+                strokeWidth = 6.dp,
+                waveAmplitude = 2.5.dp,
+                speedMultiplier = 1.15f,
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -883,11 +895,9 @@ private fun WeeklyCheckInCard(weeklySummary: WeeklyCheckInSummary) {
                                     .background(colors.apricotOrange),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "已打卡",
-                                    tint = StepBeatPalette.PureWhite,
-                                    modifier = Modifier.size(20.dp),
+                                AnimatedCheckmarkCanvas(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeColor = StepBeatPalette.PureWhite,
                                 )
                             }
                         } else {

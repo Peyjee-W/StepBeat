@@ -98,13 +98,16 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# 建议通过环境变量配置持久化数据库路径与随机 JWT 密钥
+# 建议通过环境变量配置持久化数据库路径、随机 JWT 密钥与管理后台密码
 export STEPBEAT_DB_PATH="./data/stepbeat.db"
 export STEPBEAT_JWT_SECRET="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+export STEPBEAT_ADMIN_PASSWORD="你的强管理员密码"
 
 uvicorn main:app --host 0.0.0.0 --port 18080
 ```
-启动后在 App 的「设置 → 云端服务器 Base URL 配置」中填入你的服务器地址（推荐配合 HTTPS 域名与 WebSocket 反向代理）即可启用注册、云同步与搭子联机。
+启动后：
+- 在 App 的「设置 → 云端服务器 Base URL 配置」中填入你的服务器地址（推荐配合 HTTPS 域名与 WebSocket 反向代理）即可启用注册、云同步与搭子联机；
+- 浏览器访问 `https://<你的域名>/admin` 即可登录**马卡龙风 Web 管理后台**（支持数据总览、用户搜索/详情/改昵称/重置密码/级联删除、实时共爬房间监控与在线下发 App 版本更新提示）。
 
 ---
 

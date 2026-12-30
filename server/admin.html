@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>阶拍 StepBeat · 管理后台</title>
+  <style>
+    :root {
+      --bg: #F8F9FB;
+      --card: #FFFFFF;
+      --border: #ECEEF2;
+      --ink: #111111;
+      --muted: #6B7280;
+      --blue: #9EB1F6;
+      --blue-soft: #E9F0FE;
+      --purple: #DFB5F5;
+      --purple-soft: #F3E6FC;
+      --orange: #F2A359;
+      --orange-soft: #FDEEE0;
+      --mint-soft: #EBF7F0;
+      --danger: #DC2626;
+      --danger-soft: #FEE2E2;
+      --radius-card: 24px;
+      --radius-sm: 14px;
+      --radius-pill: 999px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .hidden { display: none !important; }
+
+    /* Login View */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 36px 28px;
+      box-shadow: 0 18px 42px rgba(17, 17, 17, 0.05);
+      text-align: center;
+    }
+    .brand-icon {
+      width: 68px;
+      height: 68px;
+      border-radius: 18px;
+      margin: 0 auto 16px;
+      background: linear-gradient(135deg, var(--blue), var(--purple), var(--orange));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 24px rgba(158, 177, 246, 0.35);
+    }
+    .login-card h1 { font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+    .login-card p { font-size: 13px; color: var(--muted); margin-bottom: 24px; }
+
+    .input, .textarea {
+      width: 100%;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-size: 14px;
+      background: #FAFBFD;
+      color: var(--ink);
+      outline: none;
+      transition: border-color 0.15s;
+      font-family: inherit;
+    }
+    .input:focus, .textarea:focus { border-color: var(--ink); background: #FFFFFF; }
+    .textarea { resize: vertical; min-height: 110px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: var(--radius-pill);
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.15s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--ink); color: #FFFFFF; }
+    .btn-soft { background: #F1F2F6; color: var(--ink); }
+    .btn-orange { background: var(--orange-soft); color: #9A4D0D; }
+    .btn-danger { background: var(--danger-soft); color: var(--danger); }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
+    .btn-block { width: 100%; padding: 13px 18px; font-size: 14px; }
+
+    .error-msg { color: var(--danger); font-size: 13px; margin-top: 12px; min-height: 20px; }
+
+    /* App Shell */
+    .shell { max-width: 1180px; margin: 0 auto; padding: 24px 20px 60px; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .topbar-logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, var(--blue), var(--purple), var(--orange));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      color: #111;
+      font-size: 18px;
+    }
+    .topbar h2 { font-size: 20px; font-weight: 800; }
+    .topbar .sub { font-size: 12px; color: var(--muted); }
+    .topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      border-radius: var(--radius-pill);
+      padding: 9px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-color: var(--ink);
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    .kpi-card {
+      border-radius: var(--radius-card);
+      padding: 20px 22px;
+      border: 1px solid rgba(17, 17, 17, 0.04);
+    }
+    .kpi-blue { background: var(--blue-soft); }
+    .kpi-purple { background: var(--purple-soft); }
+    .kpi-mint { background: var(--mint-soft); }
+    .kpi-orange { background: var(--orange-soft); }
+    .kpi-label { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 8px; }
+    .kpi-value { font-size: 30px; font-weight: 900; letter-spacing: -0.5px; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    /* Cards & Tables */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card-title { font-size: 16px; font-weight: 800; }
+    .search-row { display: flex; gap: 8px; flex: 1; max-width: 420px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th { font-size: 12px; color: var(--muted); font-weight: 700; }
+    tr:last-child td { border-bottom: none; }
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 700;
+      background: #F1F2F6;
+    }
+    .pill-purple { background: var(--purple-soft); color: #5B21B6; }
+    .pill-blue { background: var(--blue-soft); color: #1D4ED8; }
+    .pill-mint { background: var(--mint-soft); color: #047857; }
+    .ops { display: flex; gap: 6px; }
+
+    .pagination {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Form Grid */
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 17, 17, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+    .modal {
+      width: 100%;
+      max-width: 680px;
+      max-height: 85vh;
+      overflow-y: auto;
+      background: var(--card);
+      border-radius: 26px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .mini-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .mini-box {
+      background: var(--bg);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+    .mini-box b { display: block; font-size: 15px; margin-top: 2px; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 26px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--ink);
+      color: #FFFFFF;
+      padding: 10px 20px;
+      border-radius: var(--radius-pill);
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 200;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+    }
+  </style>
+</head>
+<body>
+  <!-- Login View -->
+  <div id="loginView" class="login-wrap">
+    <div class="login-card">
+      <div class="brand-icon">
+        <svg width="36" height="36" viewBox="0 0 64 64" fill="none">
+          <path d="M12 48V38H24V28H36V18H52V48H12Z" fill="#FFFFFF" stroke="#111111" stroke-width="4" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h1>阶拍 StepBeat 管理后台</h1>
+      <p>请输入管理员密码登录，查看并管理用户与版本配置</p>
+      <form id="loginForm">
+        <input id="adminPasswordInput" class="input" type="password" placeholder="管理员密码（STEPBEAT_ADMIN_PASSWORD）" autocomplete="current-password" required />
+        <div style="height: 14px;"></div>
+        <button class="btn btn-primary btn-block" type="submit">进入管理后台 →</button>
+        <div id="loginError" class="error-msg"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Dashboard View -->
+  <div id="dashboardView" class="shell hidden">
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="topbar-logo">阶</div>
+        <div>
+          <h2>阶拍 StepBeat · 管理后台</h2>
+          <div class="sub">用户管理 · 实时共爬房间 · 版本更新下发</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-soft" onclick="refreshCurrentTab()">刷新数据</button>
+        <button class="btn btn-danger" onclick="logoutAdmin()">退出登录</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview')">数据总览</button>
+      <button class="tab-btn" data-tab="users" onclick="switchTab('users')">用户管理</button>
+      <button class="tab-btn" data-tab="rooms" onclick="switchTab('rooms')">实时共爬房间</button>
+      <button class="tab-btn" data-tab="version" onclick="switchTab('version')">版本更新下发</button>
+    </div>
+
+    <!-- Tab 1: Overview -->
+    <section id="tab-overview">
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-blue">
+          <div class="kpi-label">注册用户总数</div>
+          <div class="kpi-value" id="kpiUsers">-</div>
+          <div class="kpi-sub" id="kpiTodayUsers">近 24 小时新增：-</div>
+        </div>
+        <div class="kpi-card kpi-purple">
+          <div class="kpi-label">累计训练次数</div>
+          <div class="kpi-value" id="kpiWorkouts">-</div>
+          <div class="kpi-sub" id="kpiBuildings">楼栋档案 / 影子战书：-</div>
+        </div>
+        <div class="kpi-card kpi-mint">
+          <div class="kpi-label">全站累计爬升</div>
+          <div class="kpi-value" id="kpiFloors">-</div>
+          <div class="kpi-sub" id="kpiMeters">总海拔 / 总热量：-</div>
+        </div>
+        <div class="kpi-card kpi-orange">
+          <div class="kpi-label">在线共爬房间</div>
+          <div class="kpi-value" id="kpiRooms">-</div>
+          <div class="kpi-sub" id="kpiRoomMembers">当前实时在线人数：-</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">最近全站训练记录（Top 10）</div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>用户</th>
+                <th>模式</th>
+                <th>场地</th>
+                <th>层数 / 海拔</th>
+                <th>热量</th>
+                <th>时长</th>
+                <th>时间</th>
+              </tr>
+            </thead>
+            <tbody id="recentWorkoutsBody">
+              <tr><td colspan="7" style="color:var(--muted);">加载中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Users -->
+    <section id="tab-users" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">用户列表</div>
+          <div class="search-row">
+            <input id="userSearchInput" class="input" type="text" placeholder="搜索用户名 / 昵称 / 6位搭子码..." />
+            <button class="btn btn-primary" onclick="loadUsers(1)">搜索</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>账号 / 昵称</th>
+                <th>搭子码</th>
+                <th>训练次数</th>
+                <th>累计层数 / 海拔</th>
+                <th>楼栋数</th>
+                <th>注册时间</th>
+                <th>最近活跃</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody">
+              <tr><td colspan="9" style="color:var(--muted);">加载中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <span id="usersPageInfo">共 0 位用户</span>
+          <div class="ops">
+            <button class="btn btn-soft btn-sm" id="prevPageBtn" onclick="changePage(-1)">上一页</button>
+            <button class="btn btn-soft btn-sm" id="nextPageBtn" onclick="changePage(1)">下一页</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Live Rooms -->
+    <section id="tab-rooms" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">当前活跃的 WebSocket 共爬房间</div>
+          <button class="btn btn-soft btn-sm" onclick="loadRooms()">刷新房间</button>
+        </div>
+        <div id="roomsContainer" style="color:var(--muted); font-size:14px;">加载中...</div>
+      </div>
+    </section>
+
+    <!-- Tab 4: App Version -->
+    <section id="tab-version" class="hidden">
+      <div class="card" style="max-width: 680px;">
+        <div class="card-header">
+          <div class="card-title">应用内更新弹窗配置（/api/app-version）</div>
+        </div>
+        <p style="font-size:13px; color:var(--muted); margin-bottom:16px;">
+          修改并保存后即时生效，无需重启服务器。客户端启动检测或手动点击「检查更新」时将读取此配置。
+        </p>
+        <div class="form-group">
+          <label>最新版本号（例如 3.1.1 或 3.2.0）</label>
+          <input id="verLatest" class="input" type="text" placeholder="3.1.1" />
+        </div>
+        <div class="form-group">
+          <label>APK 下载链接</label>
+          <input id="verDownloadUrl" class="input" type="url" placeholder="https://github.com/..." />
+        </div>
+        <div class="form-group">
+          <label>Release 详情页链接</label>
+          <input id="verReleasePage" class="input" type="url" placeholder="https://github.com/..." />
+        </div>
+        <div class="form-group">
+          <label>更新日志文案</label>
+          <textarea id="verNotes" class="textarea" placeholder="每行一条更新亮点..."></textarea>
+        </div>
+        <button class="btn btn-primary" onclick="saveAppVersion()">保存并立即下发</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- User Detail Modal -->
+  <div id="userDetailModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeUserModal()">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="modalUserTitle" style="font-size:18px; font-weight:800;">用户详情</h3>
+        <button class="btn btn-soft btn-sm" onclick="closeUserModal()">关闭</button>
+      </div>
+      <div id="modalUserContent">加载中...</div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const TOKEN_KEY = 'stepbeat_admin_token';
+    let currentTab = 'overview';
+    let usersPage = 1;
+    let usersTotal = 0;
+    const usersPageSize = 20;
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function fmtTime(ms) {
+      if (!ms) return '-';
+      const d = new Date(Number(ms));
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function fmtDur(sec) {
+      sec = Number(sec || 0);
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
+
+    async function apiFetch(url, options = {}) {
+      const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+      const token = getToken();
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(url, Object.assign({}, options, { headers }));
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        logoutAdmin(false);
+        throw new Error(data.detail || '登录已过期，请重新登录');
+      }
+      if (!res.ok) throw new Error(data.detail || `请求失败 (${res.status})`);
+      return data;
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pwd = document.getElementById('adminPasswordInput').value;
+      const errEl = document.getElementById('loginError');
+      errEl.textContent = '';
+      try {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pwd }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || '登录失败');
+        localStorage.setItem(TOKEN_KEY, data.token);
+        document.getElementById('adminPasswordInput').value = '';
+        enterDashboard();
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    });
+
+    document.getElementById('userSearchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') loadUsers(1);
+    });
+
+    function enterDashboard() {
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('dashboardView').classList.remove('hidden');
+      switchTab('overview');
+    }
+
+    function logoutAdmin(notify = true) {
+      localStorage.removeItem(TOKEN_KEY);
+      document.getElementById('dashboardView').classList.add('hidden');
+      document.getElementById('loginView').classList.remove('hidden');
+      if (notify) showToast('已退出登录');
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      ['overview', 'users', 'rooms', 'version'].forEach(id => {
+        document.getElementById(`tab-${id}`).classList.toggle('hidden', id !== tab);
+      });
+      refreshCurrentTab();
+    }
+
+    function refreshCurrentTab() {
+      if (currentTab === 'overview') loadOverview();
+      else if (currentTab === 'users') loadUsers(usersPage);
+      else if (currentTab === 'rooms') loadRooms();
+      else if (currentTab === 'version') loadAppVersion();
+    }
+
+    async function loadOverview() {
+      try {
+        const d = await apiFetch('/api/admin/overview');
+        document.getElementById('kpiUsers').textContent = d.totalUsers;
+        document.getElementById('kpiTodayUsers').textContent = `近 24 小时新增：+${d.todayNewUsers}`;
+        document.getElementById('kpiWorkouts').textContent = d.totalWorkouts;
+        document.getElementById('kpiBuildings').textContent = `楼栋档案 ${d.totalBuildings} · 影子战书 ${d.totalGhosts}`;
+        document.getElementById('kpiFloors').textContent = `${d.totalFloors} 层`;
+        document.getElementById('kpiMeters').textContent = `${d.totalMeters} m · ${d.totalCalories} kcal`;
+        document.getElementById('kpiRooms').textContent = d.activeRoomsCount;
+        document.getElementById('kpiRoomMembers').textContent = `当前实时在线人数：${d.activeRoomMembersCount}`;
+
+        const tbody = document.getElementById('recentWorkoutsBody');
+        if (!d.recentWorkouts.length) {
+          tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted);">暂无训练记录</td></tr>';
+          return;
+        }
+        tbody.innerHTML = d.recentWorkouts.map(r => `
+          <tr>
+            <td><b>${esc(r.nickname)}</b> <span style="color:var(--muted);">@${esc(r.username)}</span></td>
+            <td><span class="pill pill-purple">${esc(r.modeName)}</span></td>
+            <td>${esc(r.buildingName || '-')}</td>
+            <td><b>${r.completedFloors} 层</b> · ${r.elevationMeters}m</td>
+            <td>${r.caloriesKcal} kcal</td>
+            <td>${fmtDur(r.durationSeconds)}</td>
+            <td style="color:var(--muted);">${fmtTime(r.startedAtMillis)}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function loadUsers(page = 1) {
+      usersPage = page;
+      const q = document.getElementById('userSearchInput').value.trim();
+      try {
+        const d = await apiFetch(`/api/admin/users?q=${encodeURIComponent(q)}&page=${page}&page_size=${usersPageSize}`);
+        usersTotal = d.total;
+        const tbody = document.getElementById('usersTableBody');
+        if (!d.items.length) {
+          tbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted);">未找到匹配的用户</td></tr>';
+        } else {
+          tbody.innerHTML = d.items.map(u => `
+            <tr>
+              <td>#${u.id}</td>
+              <td><b>${esc(u.nickname)}</b><div style="font-size:12px;color:var(--muted);">@${esc(u.username)}</div></td>
+              <td><span class="pill pill-blue">${esc(u.buddyCode)}</span></td>
+              <td>${u.workoutCount} 次</td>
+              <td><b>${u.totalFloors} 层</b> · ${u.totalMeters}m</td>
+              <td>${u.buildingCount}</td>
+              <td style="color:var(--muted);">${fmtTime(u.createdAt)}</td>
+              <td style="color:var(--muted);">${fmtTime(u.lastActiveAt)}</td>
+              <td>
+                <div class="ops">
+                  <button class="btn btn-soft btn-sm" onclick="openUserDetail(${u.id})">详情</button>
+                  <button class="btn btn-soft btn-sm" onclick="editNickname(${u.id}, '${esc(u.nickname)}')">改昵称</button>
+                  <button class="btn btn-orange btn-sm" onclick="resetPassword(${u.id}, '${esc(u.username)}')">重置密码</button>
+                  <button class="btn btn-danger btn-sm" onclick="deleteUser(${u.id}, '${esc(u.username)}')">删除</button>
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        }
+        const totalPages = Math.max(1, Math.ceil(usersTotal / usersPageSize));
+        document.getElementById('usersPageInfo').textContent = `第 ${usersPage} / ${totalPages} 页 · 共 ${usersTotal} 位用户`;
+        document.getElementById('prevPageBtn').disabled = usersPage <= 1;
+        document.getElementById('nextPageBtn').disabled = usersPage >= totalPages;
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    function changePage(delta) {
+      const next = usersPage + delta;
+      if (next >= 1) loadUsers(next);
+    }
+
+    async function openUserDetail(userId) {
+      document.getElementById('userDetailModal').classList.remove('hidden');
+      document.getElementById('modalUserContent').innerHTML = '加载中...';
+      try {
+        const d = await apiFetch(`/api/admin/users/${userId}`);
+        const u = d.user;
+        document.getElementById('modalUserTitle').textContent = `${u.nickname} (@${u.username})`;
+
+        const buildingsHtml = d.buildings.length
+          ? d.buildings.map(b => `<span class="pill" style="margin:3px;">🏢 ${esc(b.customName)} (${b.stepsPerFloor}阶/层 · PB ${b.bestFloors}层)</span>`).join('')
+          : '<span style="color:var(--muted);font-size:13px;">暂无楼栋档案</span>';
+
+        const buddiesHtml = d.buddies.length
+          ? d.buddies.map(b => `<span class="pill pill-mint" style="margin:3px;">${esc(b.nickname)} (${esc(b.buddyCode)})</span>`).join('')
+          : '<span style="color:var(--muted);font-size:13px;">暂无搭子</span>';
+
+        const workoutsHtml = d.workouts.length
+          ? `<table><thead><tr><th>模式</th><th>场地</th><th>层数/海拔</th><th>时长</th><th>时间</th></tr></thead><tbody>` +
+            d.workouts.map(w => `<tr><td>${esc(w.modeName)}</td><td>${esc(w.buildingName || '-')}</td><td>${w.completedFloors}层 · ${w.elevationMeters}m</td><td>${fmtDur(w.durationSeconds)}</td><td>${fmtTime(w.startedAtMillis)}</td></tr>`).join('') +
+            `</tbody></table>`
+          : '<p style="color:var(--muted);font-size:13px;">暂无云端训练记录</p>';
+
+        document.getElementById('modalUserContent').innerHTML = `
+          <div class="mini-grid">
+            <div class="mini-box">用户 ID<b>#${u.id}</b></div>
+            <div class="mini-box">搭子码<b>${esc(u.buddyCode)}</b></div>
+            <div class="mini-box">注册时间<b>${fmtTime(u.createdAt)}</b></div>
+            <div class="mini-box">云端记录数<b>${d.workouts.length} 条（最近20）</b></div>
+          </div>
+          <div style="margin-bottom:14px;">
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px;">楼栋档案</div>
+            <div>${buildingsHtml}</div>
+          </div>
+          <div style="margin-bottom:14px;">
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px;">爬楼搭子</div>
+            <div>${buddiesHtml}</div>
+          </div>
+          <div>
+            <div style="font-size:13px;font-weight:700;margin-bottom:6px;">最近训练记录</div>
+            <div class="table-wrap">${workoutsHtml}</div>
+          </div>
+        `;
+      } catch (err) {
+        document.getElementById('modalUserContent').textContent = err.message;
+      }
+    }
+
+    function closeUserModal() {
+      document.getElementById('userDetailModal').classList.add('hidden');
+    }
+
+    async function editNickname(userId, currentNick) {
+      const next = prompt(`修改用户 #${userId} 的昵称：`, currentNick);
+      if (!next || next.trim() === currentNick) return;
+      try {
+        await apiFetch(`/api/admin/users/${userId}/nickname`, {
+          method: 'PUT',
+          body: JSON.stringify({ nickname: next.trim() }),
+        });
+        showToast('昵称已更新');
+        loadUsers(usersPage);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function resetPassword(userId, username) {
+      const pwd = prompt(`为用户 @${username} 设置新密码（至少 6 位）：`);
+      if (!pwd) return;
+      if (pwd.length < 6) { showToast('密码至少需要 6 位'); return; }
+      try {
+        await apiFetch(`/api/admin/users/${userId}/password`, {
+          method: 'PUT',
+          body: JSON.stringify({ newPassword: pwd }),
+        });
+        showToast(`已重置 @${username} 的密码`);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function deleteUser(userId, username) {
+      if (!confirm(`确定永久删除用户 @${username}（ID #${userId}）及其全部云端训练记录、楼栋档案与搭子关系吗？此操作不可撤销！`)) {
+        return;
+      }
+      try {
+        await apiFetch(`/api/admin/users/${userId}`, { method: 'DELETE' });
+        showToast(`已删除用户 @${username}`);
+        loadUsers(usersPage);
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function loadRooms() {
+      try {
+        const d = await apiFetch('/api/admin/rooms');
+        const box = document.getElementById('roomsContainer');
+        if (!d.rooms.length) {
+          box.innerHTML = '<div style="padding:20px 0;text-align:center;color:var(--muted);">当前没有正在进行的实时共爬房间</div>';
+          return;
+        }
+        box.innerHTML = d.rooms.map(r => `
+          <div style="border:1px solid var(--border);border-radius:18px;padding:16px;margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <b>房间号 #${esc(r.roomCode)}</b>
+              <span class="pill pill-mint">${r.memberCount} 人在线</span>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              ${r.members.map(m => `<span class="pill">${esc(m.nickname)} · ${m.floors}层 · ${m.spm} SPM</span>`).join('')}
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function loadAppVersion() {
+      try {
+        const d = await apiFetch('/api/admin/app-version');
+        document.getElementById('verLatest').value = d.latestVersion || '';
+        document.getElementById('verDownloadUrl').value = d.downloadUrl || '';
+        document.getElementById('verReleasePage').value = d.releasePageUrl || '';
+        document.getElementById('verNotes').value = d.releaseNotes || '';
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function saveAppVersion() {
+      const payload = {
+        latestVersion: document.getElementById('verLatest').value.trim(),
+        downloadUrl: document.getElementById('verDownloadUrl').value.trim(),
+        releasePageUrl: document.getElementById('verReleasePage').value.trim(),
+        releaseNotes: document.getElementById('verNotes').value.trim(),
+      };
+      if (!payload.latestVersion || !payload.downloadUrl || !payload.releaseNotes) {
+        showToast('请完整填写版本号、下载链接和更新日志');
+        return;
+      }
+      try {
+        await apiFetch('/api/admin/app-version', {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        showToast('版本配置已保存并立即生效！');
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    // Auto-enter if already logged in
+    if (getToken()) {
+      enterDashboard();
+    }
+  </script>
+</body>
+</html>

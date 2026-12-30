@@ -23,6 +23,7 @@ app/build/
 .env
 .env.*
 .jwt_secret
+.admin_password
 google-services.json
 
 # Python Backend & Databases

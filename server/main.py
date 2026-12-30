@@ -8,9 +8,9 @@ from collections import defaultdict, deque
 from typing import Deque, Dict, List, Optional
 
 import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import (
     Boolean,
@@ -54,6 +54,27 @@ def load_or_create_secret() -> str:
 
 
 SECRET_KEY = load_or_create_secret()
+ADMIN_JWT_EXPIRE_SECONDS = 12 * 3600
+
+
+def load_or_create_admin_password() -> str:
+    env_pwd = os.environ.get("STEPBEAT_ADMIN_PASSWORD", "").strip()
+    if env_pwd:
+        return env_pwd
+    pwd_file = os.path.join(os.path.dirname(DB_FILE) or ".", ".admin_password")
+    if os.path.exists(pwd_file):
+        with open(pwd_file, "r", encoding="utf-8") as f:
+            val = f.read().strip()
+            if val:
+                return val
+    generated = secrets.token_urlsafe(12)
+    with open(pwd_file, "w", encoding="utf-8") as f:
+        f.write(generated)
+    print(f"[StepBeat Admin] Initial admin password generated at: {pwd_file}")
+    return generated
+
+
+ADMIN_PASSWORD = load_or_create_admin_password()
 
 engine = create_async_engine(DATABASE_URL, future=True)
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
@@ -188,6 +209,13 @@ class CoClimbRoom(Base):
     created_at = Column(Integer, nullable=False)
 
 
+class AppConfig(Base):
+    __tablename__ = "app_config"
+    key = Column(String(64), primary_key=True)
+    value = Column(Text, nullable=False)
+    updated_at = Column(Integer, nullable=False)
+
+
 # =========================================================================
 # Auth Helpers
 # =========================================================================
@@ -216,10 +244,32 @@ def generate_buddy_code() -> str:
 def create_token(user_id: int, username: str) -> str:
     now = int(time.time())
     return jwt.encode(
-        {"sub": str(user_id), "username": username, "iat": now, "exp": now + JWT_EXPIRE_SECONDS},
+        {"sub": str(user_id), "username": username, "role": "user", "iat": now, "exp": now + JWT_EXPIRE_SECONDS},
         SECRET_KEY,
         algorithm=JWT_ALGORITHM,
     )
+
+
+def create_admin_token() -> str:
+    now = int(time.time())
+    return jwt.encode(
+        {"sub": "admin", "role": "admin", "iat": now, "exp": now + ADMIN_JWT_EXPIRE_SECONDS},
+        SECRET_KEY,
+        algorithm=JWT_ALGORITHM,
+    )
+
+
+async def require_admin(authorization: Optional[str] = Header(default=None)) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="需要管理员登录")
+    token = authorization.removeprefix("Bearer ").strip()
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[JWT_ALGORITHM])
+        if payload.get("role") != "admin":
+            raise ValueError("not admin")
+        return str(payload.get("sub", "admin"))
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="管理员会话已失效，请重新登录")
 
 
 async def get_current_user(
@@ -486,6 +536,8 @@ async def anti_abuse_middleware(request: Request, call_next):
 
         if path == "/api/auth/register":
             bucket_key, limit = f"reg:{ip}", 6
+        elif path == "/api/admin/login":
+            bucket_key, limit = f"admin_login:{ip}", 5
         elif path == "/api/auth/login":
             bucket_key, limit = f"login:{ip}", 15
         else:
@@ -542,27 +594,44 @@ async def health():
     return {"status": "ok", "service": "stepbeat-api", "version": "3.1.1", "time": int(time.time())}
 
 
-@app.get("/api/app-version")
-async def app_version():
-    latest = os.environ.get("STEPBEAT_LATEST_VERSION", "3.1.1").strip()
-    notes = os.environ.get(
+async def _read_app_version_config(db: AsyncSession) -> dict:
+    default_latest = os.environ.get("STEPBEAT_LATEST_VERSION", "3.1.1").strip()
+    default_notes = os.environ.get(
         "STEPBEAT_RELEASE_NOTES",
         "1. 全新「马卡龙阶梯小人」应用图标上线；\n2. 新增进入 App 自动检查新版本更新提示；\n3. 服务端新增防刷限流保护与稳定性优化。",
     ).strip()
-    download_url = os.environ.get(
+    default_dl = os.environ.get(
         "STEPBEAT_DOWNLOAD_URL",
-        f"https://github.com/Peyjee-W/StepBeat/releases/download/v{latest}/StepBeat-v{latest}.apk",
+        f"https://github.com/Peyjee-W/StepBeat/releases/download/v{default_latest}/StepBeat-v{default_latest}.apk",
     ).strip()
-    release_page = os.environ.get(
+    default_page = os.environ.get(
         "STEPBEAT_RELEASE_PAGE",
-        f"https://github.com/Peyjee-W/StepBeat/releases/tag/v{latest}",
+        f"https://github.com/Peyjee-W/StepBeat/releases/tag/v{default_latest}",
     ).strip()
+
+    row = (await db.execute(select(AppConfig).where(AppConfig.key == "app_version"))).scalar_one_or_none()
+    if row:
+        try:
+            saved = json.loads(row.value)
+            return {
+                "latestVersion": str(saved.get("latestVersion") or default_latest).strip(),
+                "releaseNotes": str(saved.get("releaseNotes") or default_notes).strip(),
+                "downloadUrl": str(saved.get("downloadUrl") or default_dl).strip(),
+                "releasePageUrl": str(saved.get("releasePageUrl") or default_page).strip(),
+            }
+        except Exception:
+            pass
     return {
-        "latestVersion": latest,
-        "releaseNotes": notes,
-        "downloadUrl": download_url,
-        "releasePageUrl": release_page,
+        "latestVersion": default_latest,
+        "releaseNotes": default_notes,
+        "downloadUrl": default_dl,
+        "releasePageUrl": default_page,
     }
+
+
+@app.get("/api/app-version")
+async def app_version(db: AsyncSession = Depends(get_db)):
+    return await _read_app_version_config(db)
 
 
 # --- 1. 认证模块 ---
@@ -1033,3 +1102,368 @@ async def room_websocket(websocket: WebSocket, room_code: str, token: str = ""):
         await room_manager.disconnect(room_code, user_id)
     except Exception:
         await room_manager.disconnect(room_code, user_id)
+
+
+# =========================================================================
+# 6. Admin Management Dashboard & APIs (/admin + /api/admin/*)
+# =========================================================================
+
+class AdminLoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+class AdminResetPasswordRequest(BaseModel):
+    newPassword: str = Field(min_length=6, max_length=64)
+
+
+class AdminUpdateNicknameRequest(BaseModel):
+    nickname: str = Field(min_length=1, max_length=24)
+
+
+class AdminAppVersionUpdateRequest(BaseModel):
+    latestVersion: str = Field(min_length=1, max_length=32)
+    releaseNotes: str = Field(min_length=1, max_length=2000)
+    downloadUrl: str = Field(min_length=1, max_length=512)
+    releasePageUrl: str = Field(min_length=1, max_length=512)
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_dashboard_page():
+    html_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "admin.html")
+    if not os.path.exists(html_path):
+        return HTMLResponse("<h3>admin.html not found</h3>", status_code=404)
+    with open(html_path, "r", encoding="utf-8") as f:
+        return HTMLResponse(f.read())
+
+
+@app.post("/api/admin/login")
+async def admin_login(req: AdminLoginRequest):
+    if not hmac.compare_digest(req.password.strip(), ADMIN_PASSWORD):
+        raise HTTPException(status_code=401, detail="管理员密码错误")
+    return {"token": create_admin_token(), "expiresIn": ADMIN_JWT_EXPIRE_SECONDS}
+
+
+@app.get("/api/admin/overview")
+async def admin_overview(_: str = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    now_ms = int(time.time() * 1000)
+    day_start_ms = now_ms - 24 * 3600 * 1000
+
+    total_users = (await db.execute(select(func.count(User.id)))).scalar() or 0
+    today_new_users = (
+        await db.execute(select(func.count(User.id)).where(User.created_at >= day_start_ms))
+    ).scalar() or 0
+
+    workout_agg = (
+        await db.execute(
+            select(
+                func.count(WorkoutRecord.id),
+                func.coalesce(func.sum(WorkoutRecord.completed_floors), 0),
+                func.coalesce(func.sum(WorkoutRecord.elevation_meters), 0.0),
+                func.coalesce(func.sum(WorkoutRecord.calories_kcal), 0),
+            )
+        )
+    ).one()
+
+    total_buildings = (await db.execute(select(func.count(BuildingProfile.id)))).scalar() or 0
+    total_ghosts = (await db.execute(select(func.count(GhostChallenge.code)))).scalar() or 0
+
+    recent_rows = (
+        await db.execute(
+            select(WorkoutRecord, User.nickname, User.username)
+            .join(User, User.id == WorkoutRecord.user_id)
+            .order_by(WorkoutRecord.started_at_millis.desc())
+            .limit(10)
+        )
+    ).all()
+
+    recent_workouts = [
+        {
+            "id": rec.id,
+            "userId": rec.user_id,
+            "username": uname,
+            "nickname": nick,
+            "modeName": rec.mode_name,
+            "buildingName": rec.building_name,
+            "completedFloors": rec.completed_floors,
+            "elevationMeters": round(float(rec.elevation_meters), 1),
+            "caloriesKcal": rec.calories_kcal,
+            "durationSeconds": rec.duration_seconds,
+            "startedAtMillis": rec.started_at_millis,
+        }
+        for rec, nick, uname in recent_rows
+    ]
+
+    active_rooms_count = len(room_manager.rooms)
+    active_members_count = sum(len(members) for members in room_manager.rooms.values())
+
+    return {
+        "totalUsers": int(total_users),
+        "todayNewUsers": int(today_new_users),
+        "totalWorkouts": int(workout_agg[0] or 0),
+        "totalFloors": int(workout_agg[1] or 0),
+        "totalMeters": round(float(workout_agg[2] or 0.0), 1),
+        "totalCalories": int(workout_agg[3] or 0),
+        "totalBuildings": int(total_buildings),
+        "totalGhosts": int(total_ghosts),
+        "activeRoomsCount": active_rooms_count,
+        "activeRoomMembersCount": active_members_count,
+        "recentWorkouts": recent_workouts,
+    }
+
+
+@app.get("/api/admin/users")
+async def admin_list_users(
+    q: str = Query(default="", max_length=64),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    _: str = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    kw = q.strip().lower()
+    stmt = select(User)
+    count_stmt = select(func.count(User.id))
+    if kw:
+        like_pat = f"%{kw}%"
+        cond = (
+            func.lower(User.username).like(like_pat)
+            | func.lower(User.nickname).like(like_pat)
+            | func.lower(User.buddy_code).like(like_pat)
+        )
+        stmt = stmt.where(cond)
+        count_stmt = count_stmt.where(cond)
+
+    total = int((await db.execute(count_stmt)).scalar() or 0)
+    users = (
+        await db.execute(
+            stmt.order_by(User.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        )
+    ).scalars().all()
+
+    user_ids = [u.id for u in users]
+    workout_stats: Dict[int, tuple] = {}
+    building_counts: Dict[int, int] = {}
+
+    if user_ids:
+        w_rows = (
+            await db.execute(
+                select(
+                    WorkoutRecord.user_id,
+                    func.count(WorkoutRecord.id),
+                    func.coalesce(func.sum(WorkoutRecord.completed_floors), 0),
+                    func.coalesce(func.sum(WorkoutRecord.elevation_meters), 0.0),
+                    func.max(WorkoutRecord.started_at_millis),
+                )
+                .where(WorkoutRecord.user_id.in_(user_ids))
+                .group_by(WorkoutRecord.user_id)
+            )
+        ).all()
+        for uid, cnt, floors, meters, last_ts in w_rows:
+            workout_stats[uid] = (int(cnt), int(floors or 0), round(float(meters or 0.0), 1), int(last_ts or 0))
+
+        b_rows = (
+            await db.execute(
+                select(BuildingProfile.user_id, func.count(BuildingProfile.id))
+                .where(BuildingProfile.user_id.in_(user_ids))
+                .group_by(BuildingProfile.user_id)
+            )
+        ).all()
+        for uid, bcnt in b_rows:
+            building_counts[uid] = int(bcnt)
+
+    items = []
+    for u in users:
+        cnt, floors, meters, last_ts = workout_stats.get(u.id, (0, 0, 0.0, 0))
+        items.append(
+            {
+                "id": u.id,
+                "username": u.username,
+                "nickname": u.nickname,
+                "buddyCode": u.buddy_code,
+                "avatarStyle": u.avatar_style,
+                "createdAt": u.created_at,
+                "workoutCount": cnt,
+                "totalFloors": floors,
+                "totalMeters": meters,
+                "buildingCount": building_counts.get(u.id, 0),
+                "lastActiveAt": last_ts,
+            }
+        )
+
+    return {"total": total, "page": page, "pageSize": page_size, "items": items}
+
+
+@app.get("/api/admin/users/{user_id}")
+async def admin_user_detail(user_id: int, _: str = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="用户不存在")
+
+    workouts = (
+        await db.execute(
+            select(WorkoutRecord)
+            .where(WorkoutRecord.user_id == user_id)
+            .order_by(WorkoutRecord.started_at_millis.desc())
+            .limit(20)
+        )
+    ).scalars().all()
+    buildings = (
+        await db.execute(
+            select(BuildingProfile).where(BuildingProfile.user_id == user_id).order_by(BuildingProfile.id.desc())
+        )
+    ).scalars().all()
+    landmarks = (
+        await db.execute(select(LandmarkProgress).where(LandmarkProgress.user_id == user_id))
+    ).scalars().all()
+    buddy_ids = (
+        await db.execute(select(BuddyRelation.buddy_user_id).where(BuddyRelation.user_id == user_id))
+    ).scalars().all()
+    buddies = []
+    if buddy_ids:
+        b_users = (await db.execute(select(User).where(User.id.in_(buddy_ids)))).scalars().all()
+        buddies = [{"id": b.id, "username": b.username, "nickname": b.nickname, "buddyCode": b.buddy_code} for b in b_users]
+
+    return {
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "nickname": user.nickname,
+            "buddyCode": user.buddy_code,
+            "avatarStyle": user.avatar_style,
+            "createdAt": user.created_at,
+        },
+        "workouts": [
+            {
+                "id": r.id,
+                "modeName": r.mode_name,
+                "buildingName": r.building_name,
+                "completedFloors": r.completed_floors,
+                "elevationMeters": round(float(r.elevation_meters), 1),
+                "caloriesKcal": r.calories_kcal,
+                "averageSpm": r.average_spm,
+                "peakLevel": r.peak_level,
+                "durationSeconds": r.duration_seconds,
+                "startedAtMillis": r.started_at_millis,
+            }
+            for r in workouts
+        ],
+        "buildings": [
+            {
+                "id": b.id,
+                "customName": b.custom_name,
+                "totalFloors": b.total_floors,
+                "stepsPerFloor": b.steps_per_floor,
+                "bestFloors": b.best_floors,
+            }
+            for b in buildings
+        ],
+        "landmarks": [
+            {
+                "landmarkId": lp.landmark_id,
+                "accumulatedMeters": round(float(lp.accumulated_meters), 1),
+                "completedCount": lp.completed_count,
+            }
+            for lp in landmarks
+        ],
+        "buddies": buddies,
+    }
+
+
+@app.put("/api/admin/users/{user_id}/password")
+async def admin_reset_password(
+    user_id: int,
+    req: AdminResetPasswordRequest,
+    _: str = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    salt, pwd_hash = hash_password(req.newPassword)
+    user.password_salt = salt
+    user.password_hash = pwd_hash
+    await db.commit()
+    return {"ok": True}
+
+
+@app.put("/api/admin/users/{user_id}/nickname")
+async def admin_update_nickname(
+    user_id: int,
+    req: AdminUpdateNicknameRequest,
+    _: str = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    user.nickname = req.nickname.strip()
+    await db.commit()
+    return {"ok": True, "nickname": user.nickname}
+
+
+@app.delete("/api/admin/users/{user_id}")
+async def admin_delete_user(
+    user_id: int,
+    _: str = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="用户不存在")
+
+    await db.execute(delete(WorkoutRecord).where(WorkoutRecord.user_id == user_id))
+    await db.execute(delete(BuildingProfile).where(BuildingProfile.user_id == user_id))
+    await db.execute(delete(CustomCourse).where(CustomCourse.user_id == user_id))
+    await db.execute(delete(LandmarkProgress).where(LandmarkProgress.user_id == user_id))
+    await db.execute(delete(UserPreference).where(UserPreference.user_id == user_id))
+    await db.execute(
+        delete(BuddyRelation).where((BuddyRelation.user_id == user_id) | (BuddyRelation.buddy_user_id == user_id))
+    )
+    await db.execute(
+        delete(BuddyNudge).where((BuddyNudge.from_user_id == user_id) | (BuddyNudge.to_user_id == user_id))
+    )
+    await db.execute(delete(CoClimbRoom).where(CoClimbRoom.host_user_id == user_id))
+    await db.delete(user)
+    await db.commit()
+    return {"ok": True}
+
+
+@app.get("/api/admin/rooms")
+async def admin_active_rooms(_: str = Depends(require_admin)):
+    rooms = []
+    for code, members_map in room_manager.rooms.items():
+        rooms.append(
+            {
+                "roomCode": code,
+                "memberCount": len(members_map),
+                "members": [st for _, st in members_map.values()],
+            }
+        )
+    return {"rooms": rooms}
+
+
+@app.get("/api/admin/app-version")
+async def admin_get_app_version(_: str = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    return await _read_app_version_config(db)
+
+
+@app.put("/api/admin/app-version")
+async def admin_update_app_version(
+    req: AdminAppVersionUpdateRequest,
+    _: str = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    payload = {
+        "latestVersion": req.latestVersion.strip().lstrip("vV"),
+        "releaseNotes": req.releaseNotes.strip(),
+        "downloadUrl": req.downloadUrl.strip(),
+        "releasePageUrl": req.releasePageUrl.strip(),
+    }
+    now_ms = int(time.time() * 1000)
+    row = (await db.execute(select(AppConfig).where(AppConfig.key == "app_version"))).scalar_one_or_none()
+    if row:
+        row.value = json.dumps(payload, ensure_ascii=False)
+        row.updated_at = now_ms
+    else:
+        db.add(AppConfig(key="app_version", value=json.dumps(payload, ensure_ascii=False), updated_at=now_ms))
+    await db.commit()
+    return {"ok": True, **payload}

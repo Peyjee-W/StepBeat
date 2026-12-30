@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -22,9 +24,34 @@ android {
         }
     }
 
+    val localProps = Properties().apply {
+        val f = rootProject.file("local.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    val releaseStoreFile = System.getenv("STEPBEAT_STORE_FILE") ?: localProps.getProperty("stepbeat.storeFile")
+    val releaseStorePassword = System.getenv("STEPBEAT_STORE_PASSWORD") ?: localProps.getProperty("stepbeat.storePassword")
+    val releaseKeyAlias = System.getenv("STEPBEAT_KEY_ALIAS") ?: localProps.getProperty("stepbeat.keyAlias")
+    val releaseKeyPassword = System.getenv("STEPBEAT_KEY_PASSWORD") ?: localProps.getProperty("stepbeat.keyPassword")
+
+    signingConfigs {
+        if (!releaseStoreFile.isNullOrBlank() &&
+            !releaseStorePassword.isNullOrBlank() &&
+            !releaseKeyAlias.isNullOrBlank() &&
+            !releaseKeyPassword.isNullOrBlank()
+        ) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

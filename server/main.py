@@ -4,11 +4,13 @@ import json
 import os
 import secrets
 import time
-from typing import Dict, List, Optional
+from collections import defaultdict, deque
+from typing import Deque, Dict, List, Optional
 
 import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import (
     Boolean,
@@ -442,6 +444,73 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# =========================================================================
+# Lightweight Anti-Abuse Protection (IP Rate Limit + Payload Size Limit)
+# =========================================================================
+
+MAX_BODY_BYTES = 1 * 1024 * 1024  # 1 MB max per request
+RATE_WINDOW_SECONDS = 60
+_rate_buckets: Dict[str, Deque[float]] = defaultdict(deque)
+_last_cleanup_ts = 0.0
+
+
+def _client_ip(request: Request) -> str:
+    cf_ip = request.headers.get("cf-connecting-ip", "").strip()
+    if cf_ip:
+        return cf_ip
+    xff = request.headers.get("x-forwarded-for", "").strip()
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+@app.middleware("http")
+async def anti_abuse_middleware(request: Request, call_next):
+    global _last_cleanup_ts
+    path = request.url.path
+
+    # 1. Payload size guard
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_BODY_BYTES:
+                return JSONResponse(status_code=413, content={"detail": "请求体过大，单次上限 1MB"})
+        except ValueError:
+            pass
+
+    # 2. Sliding-window IP rate limit for API routes
+    if path.startswith("/api/") and path != "/api/health":
+        ip = _client_ip(request)
+        now = time.monotonic()
+
+        if path == "/api/auth/register":
+            bucket_key, limit = f"reg:{ip}", 6
+        elif path == "/api/auth/login":
+            bucket_key, limit = f"login:{ip}", 15
+        else:
+            bucket_key, limit = f"api:{ip}", 90
+
+        q = _rate_buckets[bucket_key]
+        cutoff = now - RATE_WINDOW_SECONDS
+        while q and q[0] < cutoff:
+            q.popleft()
+        if len(q) >= limit:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "请求过于频繁，请稍后再试"},
+                headers={"Retry-After": str(RATE_WINDOW_SECONDS)},
+            )
+        q.append(now)
+
+        # Periodic memory cleanup every 5 minutes
+        if now - _last_cleanup_ts > 300:
+            _last_cleanup_ts = now
+            stale = [k for k, v in _rate_buckets.items() if not v or v[-1] < cutoff]
+            for k in stale:
+                _rate_buckets.pop(k, None)
+
+    return await call_next(request)
 
 
 @app.on_event("startup")

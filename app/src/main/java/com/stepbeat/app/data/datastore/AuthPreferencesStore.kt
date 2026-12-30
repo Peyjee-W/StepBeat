@@ -25,8 +25,8 @@ data class AuthState(
     val isLoggedIn: Boolean get() = token.isNotBlank() && username.isNotBlank()
 
     companion object {
-        // 默认指向本地模拟器开发地址；自建后端可在登录页或设置页「服务器 Base URL」中自由修改
-        const val DEFAULT_SERVER_URL = "http://10.0.2.2:18080"
+        // 默认指向公开体验服（Cloudflare HTTPS 代理）；可在登录页或设置页「服务器 Base URL」中随时切换为自建后端
+        const val DEFAULT_SERVER_URL = "https://beat.peyjee.wang"
     }
 }
 

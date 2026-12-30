@@ -210,7 +210,7 @@ private fun StepBeatAppRoot(
     // 应用版本更新提示状态 + 铃铛未读红点持久化（点击后切页/重启不再重复亮起，直到新版本到来）
     val currentAppVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
     val currentVersionChangelog = remember {
-        "• 全面适配系统大号字体与自适应排版：将首页主卡、精选卡片、底栏胶囊、运动仪表盘按键、战报数据卡及各弹窗按钮由固定高度升级为最小高度弹性自适应（heightIn），字号放大时卡片与按钮自动舒展不裁切；\n• 新增全局智能字体缩放护栏（0.85x–1.35x），兼顾大字清晰阅读与多列布局稳定性；\n• 排查并加固多处单行溢出与间距细节，防止长文本截断或错位。"
+        "• 修复运动页传感提示导致的界面上下抖动：将下楼护膝、走平地/拐弯过滤、丧尸追逐等动态提醒升级为顶部悬浮浮层（脱离布局流），提示弹出与消失时页面零位移；\n• 将运动页心率/耳机盲操/实测步频胶囊行改为常驻单行横向滚动，杜绝步频归零或恢复时整页跳动；\n• 修复桌面应用图标在圆形/圆角矩形遮罩下被裁剪的问题：将全套自适应图标与传统图标严格居中并缩放至 Android 安全区内，完整无切边。"
     }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var hasAutoCheckedUpdate by remember { mutableStateOf(false) }

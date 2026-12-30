@@ -2,6 +2,7 @@ package com.stepbeat.app.ui.screens.workout
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -9,6 +10,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.graphics.graphicsLayer
 import com.stepbeat.app.ui.motion.rememberReducedMotion
 import androidx.compose.foundation.BorderStroke
@@ -278,120 +283,115 @@ fun WorkoutScreen(
                 }
             }
 
-            // 1.5 智能闭环状态胶囊栏（心率 Zone 2 / 影子竞速 / 丧尸追逐 / 护膝与传感器提醒）
-            if (!state.smartAlertBanner.isNullOrBlank()) {
-                Surface(
-                    shape = StepBeatRadii.MetricCard,
-                    color = if (state.zombieChaseRemainingSeconds > 0) colors.apricotOrange else colors.pastelApricot,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = state.smartAlertBanner,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.inkBlack,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                    )
-                }
-            }
-
-            if (state.liveHeartRateBpm != null || state.ghostModeEnabled || state.zombieChaseRemainingSeconds > 0 || state.actualSpm > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (state.liveHeartRateBpm != null) {
-                        val bpm = state.liveHeartRateBpm.coerceIn(50, 200)
-                        val reduced = rememberReducedMotion()
-                        val heartScale = if (reduced) {
-                            1f
-                        } else {
-                            val halfBeatMs = (30_000 / bpm).coerceIn(150, 600)
-                            val t = rememberInfiniteTransition(label = "hr_pulse_$bpm")
-                            val s by t.animateFloat(
-                                initialValue = 0.92f,
-                                targetValue = 1.20f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(halfBeatMs, easing = FastOutSlowInEasing),
-                                    repeatMode = RepeatMode.Reverse,
-                                ),
-                                label = "hr_scale",
-                            )
-                            s
-                        }
-                        Surface(
-                            shape = StepBeatRadii.Pill,
-                            color = if (state.zone2CruiseActive) colors.inkBlack else colors.pastelLavender,
-                            modifier = Modifier
-                                .clip(StepBeatRadii.Pill)
-                                .clickable { onToggleZone2Cruise(!state.zone2CruiseActive) },
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "❤️",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = heartScale
-                                        scaleY = heartScale
-                                    },
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "$bpm BPM${if (state.zone2CruiseActive) " · Zone2" else ""}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (state.zone2CruiseActive) StepBeatPalette.PureWhite else colors.inkBlack,
-                                )
-                            }
-                        }
+            // 1.5 常驻单行状态胶囊栏（心率 / 耳机盲操 / 影子竞速 / 实测步频，常驻不引起页面上下跳动）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (state.liveHeartRateBpm != null) {
+                    val bpm = state.liveHeartRateBpm.coerceIn(50, 200)
+                    val reduced = rememberReducedMotion()
+                    val heartScale = if (reduced) {
+                        1f
+                    } else {
+                        val halfBeatMs = (30_000 / bpm).coerceIn(150, 600)
+                        val t = rememberInfiniteTransition(label = "hr_pulse_$bpm")
+                        val s by t.animateFloat(
+                            initialValue = 0.92f,
+                            targetValue = 1.20f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(halfBeatMs, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Reverse,
+                            ),
+                            label = "hr_scale",
+                        )
+                        s
                     }
                     Surface(
                         shape = StepBeatRadii.Pill,
-                        color = if (bluetoothBlindControlEnabled) colors.inkBlack else colors.subtleChipBg,
+                        color = if (state.zone2CruiseActive) colors.inkBlack else colors.pastelLavender,
                         modifier = Modifier
                             .clip(StepBeatRadii.Pill)
-                            .clickable { onToggleBluetoothBlindControl(!bluetoothBlindControlEnabled) },
+                            .clickable { onToggleZone2Cruise(!state.zone2CruiseActive) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "❤️",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.graphicsLayer {
+                                    scaleX = heartScale
+                                    scaleY = heartScale
+                                },
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "$bpm BPM${if (state.zone2CruiseActive) " · Zone2" else ""}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (state.zone2CruiseActive) StepBeatPalette.PureWhite else colors.inkBlack,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = StepBeatRadii.Pill,
+                    color = if (bluetoothBlindControlEnabled) colors.inkBlack else colors.subtleChipBg,
+                    modifier = Modifier
+                        .clip(StepBeatRadii.Pill)
+                        .clickable { onToggleBluetoothBlindControl(!bluetoothBlindControlEnabled) },
+                ) {
+                    Text(
+                        text = if (bluetoothBlindControlEnabled) "🎧 耳机盲操开" else "🎧 耳机盲操关",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (bluetoothBlindControlEnabled) StepBeatPalette.PureWhite else colors.textSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+                if (state.ghostModeEnabled) {
+                    val delta = state.ghostStepDelta
+                    Surface(
+                        shape = StepBeatRadii.Pill,
+                        color = if (delta >= 0) colors.pastelMint else colors.pastelApricot,
                     ) {
                         Text(
-                            text = if (bluetoothBlindControlEnabled) "🎧 耳机盲操开" else "🎧 耳机盲操关",
+                            text = if (delta >= 0) "👻 领先 +${delta} 步" else "👻 落后 ${delta} 步",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (bluetoothBlindControlEnabled) StepBeatPalette.PureWhite else colors.textSecondary,
+                            color = colors.inkBlack,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
-                    if (state.ghostModeEnabled) {
-                        val delta = state.ghostStepDelta
-                        Surface(
-                            shape = StepBeatRadii.Pill,
-                            color = if (delta >= 0) colors.pastelMint else colors.pastelApricot,
-                        ) {
-                            Text(
-                                text = if (delta >= 0) "👻 领先 +${delta} 步" else "👻 落后 ${delta} 步",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkBlack,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            )
-                        }
+                }
+                if (state.zombieChaseRemainingSeconds > 0) {
+                    Surface(shape = StepBeatRadii.Pill, color = colors.apricotOrange) {
+                        Text(
+                            text = "🧟 冲刺 ${state.zombieChaseRemainingSeconds}s",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkBlack,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
                     }
-                    if (state.zombieChaseRemainingSeconds > 0) {
-                        Surface(shape = StepBeatRadii.Pill, color = colors.apricotOrange) {
-                            Text(
-                                text = "🧟 冲刺 ${state.zombieChaseRemainingSeconds}s",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkBlack,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            )
-                        }
-                    } else if (state.actualSpm > 0) {
-                        Surface(shape = StepBeatRadii.Pill, color = colors.subtleChipBg) {
-                            Text(
-                                text = "📡 实测 ${state.actualSpm} SPM",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            )
-                        }
+                } else {
+                    Surface(shape = StepBeatRadii.Pill, color = colors.subtleChipBg) {
+                        Text(
+                            text = if (state.actualSpm > 0) "📡 实测 ${state.actualSpm} SPM" else "📡 姿态传感就绪",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
                     }
                 }
             }
@@ -749,6 +749,36 @@ fun WorkoutScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // 悬浮智能传感提醒浮层（下楼护膝 / 拐弯平地 / 丧尸追逐 / 降档提示），完全脱离垂直布局流，彻底避免界面上下抖动
+        var lastBannerText by remember { mutableStateOf("") }
+        if (!state.smartAlertBanner.isNullOrBlank()) {
+            lastBannerText = state.smartAlertBanner
+        }
+        AnimatedVisibility(
+            visible = !state.smartAlertBanner.isNullOrBlank() && !state.touchLocked,
+            enter = fadeIn(tween(180)) + slideInVertically(initialOffsetY = { -it / 2 }),
+            exit = fadeOut(tween(220)) + slideOutVertically(targetOffsetY = { -it / 2 }),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 64.dp, start = 18.dp, end = 18.dp),
+        ) {
+            Surface(
+                shape = StepBeatRadii.MetricCard,
+                color = if (state.zombieChaseRemainingSeconds > 0) colors.apricotOrange else colors.pastelApricot,
+                border = BorderStroke(1.dp, colors.inkBlack.copy(alpha = 0.14f)),
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = lastBannerText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.inkBlack,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
             }
         }
 

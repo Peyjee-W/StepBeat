@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepbeat.app.data.repository.LandmarkSpec
@@ -479,15 +480,20 @@ fun HomeScreen(
 
         val landmarkPalette = listOf(colors.apricotOrange, colors.pastelBlue, colors.pastelLavender, colors.pastelMint)
         val landmarkCards: List<@Composable (Modifier) -> Unit> = PresetCatalog.LANDMARKS.mapIndexed { idx, lm ->
+            val heightBadge = if (lm.heightMeters >= 10_000) {
+                "${"%.1f".format(lm.heightMeters / 1000f)}km"
+            } else {
+                "${lm.heightMeters}m"
+            }
             { mod ->
                 FeaturedCourseCard(
                     title = lm.name,
                     subtitle = if (lm.isFantasyWorld) lm.city else "目标 ${lm.targetFloors} 层",
-                    badgeText = "${lm.heightMeters}m",
+                    badgeText = heightBadge,
                     backgroundColor = landmarkPalette[idx % landmarkPalette.size],
                     onClick = { onStartLandmarkChallenge(lm) },
                     modifier = mod,
-                    illustration = { LandmarkIllustration(lm.id, Modifier.fillMaxWidth().height(100.dp)) },
+                    illustration = { LandmarkIllustration(lm.id, Modifier.fillMaxWidth().height(98.dp)) },
                 )
             }
         }
@@ -746,7 +752,7 @@ private fun FeaturedCourseCard(
     val colors = StepBeatTheme.colors
     Surface(
         modifier = modifier
-            .height(198.dp)
+            .height(206.dp)
             .clip(StepBeatRadii.StandardCard)
             .clickable(onClick = onClick),
         shape = StepBeatRadii.StandardCard,
@@ -755,38 +761,47 @@ private fun FeaturedCourseCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(15.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
                         color = colors.inkBlack,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = Color.White.copy(alpha = 0.72f),
                     ) {
                         Text(
                             text = badgeText,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
                             color = colors.inkBlack,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                     color = colors.inkBlack.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 

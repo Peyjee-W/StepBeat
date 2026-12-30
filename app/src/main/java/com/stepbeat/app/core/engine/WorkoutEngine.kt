@@ -4,6 +4,7 @@ import com.stepbeat.app.core.audio.MetronomeAudioPlayer
 import com.stepbeat.app.core.audio.SoundTimbre
 import com.stepbeat.app.core.ble.BleHeartRateManager
 import com.stepbeat.app.core.haptics.HapticPulseEngine
+import com.stepbeat.app.core.sensors.ClimbMotionState
 import com.stepbeat.app.core.sensors.StairSensorFusionEngine
 import com.stepbeat.app.core.tts.VoiceCoachManager
 import com.stepbeat.app.data.datastore.UserPreferences
@@ -472,6 +473,12 @@ class WorkoutEngine(
         val isRightFoot = (nextSteps % 2) == 0
         val newFloors = nextSteps / stepsPerFloor
         val newElevation = nextSteps * prefs.stepHeightMeters
+        // 随步模式下严格按每爬升 1 阶真实做功累加热量（静止/平地绝不虚增热量）
+        val stepKcalIncrement = if (snapshot.pacingMode == PacingMode.STEP_DRIVEN) {
+            (prefs.weightKg * 9.81 * prefs.stepHeightMeters) / (4184.0 * 0.24) + 0.04
+        } else {
+            0.0
+        }
 
         audioPlayer.playBeat(isFloorAccent = isFloorAccent, isRightFoot = isRightFoot)
         if (prefs.hapticsEnabled) {
@@ -483,6 +490,7 @@ class WorkoutEngine(
                 totalSteps = nextSteps,
                 completedFloors = newFloors,
                 elevationMeters = newElevation,
+                caloriesKcal = current.caloriesKcal + stepKcalIncrement,
                 beatPulseCount = current.beatPulseCount + 1L,
                 lastBeatWasFloorAccent = isFloorAccent,
             )
@@ -523,8 +531,31 @@ class WorkoutEngine(
                             }
                         }
 
-                        // 3. 传感器融合：真实步频校准与温柔降档保护
-                        if (prefs.paceCalibrationEnabled && sensor.isWalking && sensor.actualSpm >= 22 && s.zombieChaseRemainingSeconds == 0) {
+                        // 2.5 随步模式下实时给出平地/下楼屏蔽提示，且停止爬楼 3 秒后实时 SPM 回落为 0
+                        if (s.pacingMode == PacingMode.STEP_DRIVEN && sensor.hasBarometer) {
+                            when (sensor.motionState) {
+                                ClimbMotionState.FLAT_WALKING -> {
+                                    showSmartBanner("🚶 平地行走中（已自动过滤，开始上楼即打拍）", nextElapsed + 2)
+                                }
+                                ClimbMotionState.DESCENDING -> {
+                                    showSmartBanner("⬇️ 检测到步行下楼（已自动屏蔽计步）", nextElapsed + 2)
+                                }
+                                ClimbMotionState.IDLE -> {
+                                    if (s.currentSpm > 0) {
+                                        _state.update { it.copy(currentSpm = 0) }
+                                    }
+                                }
+                                ClimbMotionState.CLIMBING_UP -> Unit
+                            }
+                        }
+
+                        // 3. 传感器融合：真实步频校准与温柔降档保护（仅跟拍模式启用）
+                        if (s.pacingMode == PacingMode.METRONOME &&
+                            prefs.paceCalibrationEnabled &&
+                            sensor.isWalking &&
+                            sensor.actualSpm >= 22 &&
+                            s.zombieChaseRemainingSeconds == 0
+                        ) {
                             if (s.currentSpm - sensor.actualSpm >= 10) {
                                 slowPaceStreakSec++
                                 if (slowPaceStreakSec >= 10) {
@@ -556,7 +587,7 @@ class WorkoutEngine(
                             bleHeartRate.updateSimulatedBpm(curHr + stepDelta)
                         }
                         val liveHr = bleHeartRate.state.value.currentBpm
-                        if (prefs.zone2CruiseEnabled && liveHr != null && s.zombieChaseRemainingSeconds == 0) {
+                        if (s.pacingMode == PacingMode.METRONOME && prefs.zone2CruiseEnabled && liveHr != null && s.zombieChaseRemainingSeconds == 0) {
                             when {
                                 liveHr < prefs.zone2MinBpm -> {
                                     hrLowStreakSec++
@@ -643,9 +674,13 @@ class WorkoutEngine(
                             }
                         }
 
-                        // 8. 热量积分 + 预设/自定义课程自动换档
-                        val vo2 = 3.5 + 0.2 * s.currentSpm + 1.8 * s.currentSpm * prefs.stepHeightMeters
-                        val kcalPerSecond = prefs.weightKg * (vo2 / 1000.0) * 5.0 / 60.0
+                        // 8. 热量积分（跟拍按秒积分，随步模式已按每阶真实做功积分）+ 预设/自定义课程自动换档
+                        val kcalPerSecond = if (s.pacingMode == PacingMode.METRONOME) {
+                            val vo2 = 3.5 + 0.2 * s.currentSpm + 1.8 * s.currentSpm * prefs.stepHeightMeters
+                            prefs.weightKg * (vo2 / 1000.0) * 5.0 / 60.0
+                        } else {
+                            0.0
+                        }
 
                         val plan = s.plannedMinuteLevels
                         if (plan != null && nextElapsed >= plan.size * 60) {

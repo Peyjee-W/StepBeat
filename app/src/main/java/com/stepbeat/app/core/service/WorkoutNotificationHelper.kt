@@ -9,6 +9,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.stepbeat.app.MainActivity
 import com.stepbeat.app.R
+import com.stepbeat.app.domain.model.PacingMode
 import com.stepbeat.app.domain.model.WorkoutPhase
 import com.stepbeat.app.domain.model.WorkoutSessionState
 
@@ -46,9 +47,10 @@ object WorkoutNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val title = when (state.phase) {
-            WorkoutPhase.ELEVATOR_BUFFER -> "乘梯缓冲中 · 剩余 ${state.bufferRemainingSeconds}s"
-            WorkoutPhase.PAUSED -> "阶拍已暂停 · Level ${state.currentLevel} (${state.currentSpm} SPM)"
+        val title = when {
+            state.phase == WorkoutPhase.ELEVATOR_BUFFER -> "乘梯缓冲中 · 剩余 ${state.bufferRemainingSeconds}s"
+            state.phase == WorkoutPhase.PAUSED -> "阶拍已暂停 · ${state.completedFloors} 层"
+            state.pacingMode == PacingMode.STEP_DRIVEN -> "阶拍随步打拍中 · 实时 ${state.currentSpm} SPM"
             else -> "阶拍运行中 · Level ${state.currentLevel} (${state.currentSpm} SPM)"
         }
         val subtitle = "已爬 ${state.completedFloors} 层 · ${state.formattedTime} · ${state.modeName}"

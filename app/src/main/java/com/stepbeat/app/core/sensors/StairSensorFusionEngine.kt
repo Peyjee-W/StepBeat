@@ -12,23 +12,31 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+enum class ClimbMotionState {
+    IDLE,
+    CLIMBING_UP,
+    FLAT_WALKING,
+    DESCENDING,
+}
+
 data class SensorFusionSnapshot(
     val hasBarometer: Boolean = false,
     val pressureHpa: Float = 0f,
     val verticalSpeedMps: Float = 0f,     // >0 上升, <0 下降
     val isWalking: Boolean = false,
     val actualSpm: Int = 0,
+    val motionState: ClimbMotionState = ClimbMotionState.IDLE,
     val elevatorDetected: Boolean = false,
     val stairDescentDetected: Boolean = false,
     val climbingResumed: Boolean = false,
 )
 
 /**
- * 气压计 (TYPE_PRESSURE) + 加速度计融合感知引擎：
- * 1. 全自动乘梯检测：步态静止 + 气压在 2s 内急速升高（垂直速度 <= -1.15 m/s）
- * 2. 乘梯结束自动恢复：步态恢复 + 气压开始下降（垂直速度 >= +0.16 m/s）
- * 3. 下楼护膝警报：高频冲击步态 + 气压持续升高（垂直速度 -0.90..-0.14 m/s 持续 >= 3.5s）
- * 4. 真实步频监测：滑动 10s 窗口计算实际迈步 SPM，用于防摸鱼与温柔降档保护
+ * 气压计 (TYPE_PRESSURE) + 加速度计融合感知引擎（V3.5.1 精准爬楼过滤版）：
+ * 1. 低通滤波 + 施密特触发迟滞 + 460ms 不应期：彻底解决「上一个台阶计两步」的双峰误触发；
+ * 2. 气压海拔爬升门控：有气压计的设备仅在「确认向上爬升（verticalSpeed >= +0.07 m/s 或 3.5s 净升 >= +0.16m）」
+ *    时触发随步打拍，彻底屏蔽「平地走路」与「步行下楼」误计步；
+ * 3. 全自动乘梯缓冲、下楼护膝警报与真实步频监测。
  */
 class StairSensorFusionEngine(context: Context) : SensorEventListener {
 
@@ -43,24 +51,25 @@ class StairSensorFusionEngine(context: Context) : SensorEventListener {
     private val _snapshot = MutableStateFlow(SensorFusionSnapshot(hasBarometer = hasBarometer))
     val snapshot: StateFlow<SensorFusionSnapshot> = _snapshot.asStateFlow()
 
-    /** 实时迈步回调（用于「随步打拍」模式：人每爬一个台阶立即触发一次节拍发声与计步） */
+    /** 仅在确认「真实向上爬台阶」时触发的实时迈步回调 */
     @Volatile
     var onRealStepDetected: ((liveSpm: Int) -> Unit)? = null
 
     private var activeClients = 0
 
-    // 气压平滑海拔窗口 (timestampMs, altitudeMeters)
+    // 气压平滑海拔窗口 (timestampMs, altitudeMeters) —— 3.5 秒窗口兼顾灵敏度与抗抖动
     private val altitudeWindow = ArrayDeque<Pair<Long, Float>>()
     private var smoothedAltitude: Float? = null
     private var lastPressureHpa: Float = 0f
 
-    // 步态峰值与冲击监测
+    // 步态施密特触发器状态（防 1 阶计 2 步）
     private val stepTimestampsMs = ArrayDeque<Long>()
     private var lastStepPeakMs = 0L
     private var lastHighImpactMs = 0L
     private var descentStartMs = 0L
     private var gravityEstimate = 9.81f
-    private var prevAccelMag = 0f
+    private var smoothedDynamicMag = 0f
+    private var stepTriggerArmed = true
 
     fun start() {
         activeClients++
@@ -71,6 +80,8 @@ class StairSensorFusionEngine(context: Context) : SensorEventListener {
         lastStepPeakMs = 0L
         lastHighImpactMs = 0L
         descentStartMs = 0L
+        smoothedDynamicMag = 0f
+        stepTriggerArmed = true
 
         pressureSensor?.let {
             sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
@@ -97,11 +108,11 @@ class StairSensorFusionEngine(context: Context) : SensorEventListener {
                 val pressureHpa = event.values[0]
                 lastPressureHpa = pressureHpa
                 val rawAlt = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, pressureHpa)
-                val alt = smoothedAltitude?.let { it * 0.82f + rawAlt * 0.18f } ?: rawAlt
+                val alt = smoothedAltitude?.let { it * 0.80f + rawAlt * 0.20f } ?: rawAlt
                 smoothedAltitude = alt
 
                 altitudeWindow.addLast(nowMs to alt)
-                while (altitudeWindow.isNotEmpty() && nowMs - altitudeWindow.first().first > 2400L) {
+                while (altitudeWindow.isNotEmpty() && nowMs - altitudeWindow.first().first > 3500L) {
                     altitudeWindow.removeFirst()
                 }
                 evaluateFusion(nowMs)
@@ -120,49 +131,83 @@ class StairSensorFusionEngine(context: Context) : SensorEventListener {
                     rawMag
                 }
 
-                // 简易自适应步峰检测（最小步间隔 260ms，最大支持 ~230 SPM）
-                if (prevAccelMag < 1.9f && dynamicMag >= 1.9f && nowMs - lastStepPeakMs >= 260L) {
+                // 低通滤波平滑，滤除蹬地+落脚双峰高频抖动
+                smoothedDynamicMag = smoothedDynamicMag * 0.70f + dynamicMag * 0.30f
+
+                // 施密特触发迟滞：先回落到 1.15 以下重新上膛，再上穿 2.15 且距上次 >= 460ms 才计 1 步
+                if (smoothedDynamicMag < STEP_REARM_THRESHOLD) {
+                    stepTriggerArmed = true
+                }
+
+                var detectedValidUpwardStep = false
+                if (stepTriggerArmed &&
+                    smoothedDynamicMag >= STEP_PEAK_THRESHOLD &&
+                    nowMs - lastStepPeakMs >= MIN_STEP_INTERVAL_MS
+                ) {
+                    stepTriggerArmed = false
                     lastStepPeakMs = nowMs
                     stepTimestampsMs.addLast(nowMs)
                     if (dynamicMag >= 4.2f) {
                         lastHighImpactMs = nowMs
                     }
-                    val instantSpm = if (stepTimestampsMs.size >= 2) {
-                        val spanSec = ((stepTimestampsMs.last() - stepTimestampsMs.first()) / 1000.0).coerceAtLeast(0.6)
-                        (((stepTimestampsMs.size - 1) / spanSec) * 60.0).toInt().coerceIn(24, 180)
-                    } else {
-                        60
-                    }
-                    onRealStepDetected?.invoke(instantSpm)
+                    detectedValidUpwardStep = true
                 }
-                prevAccelMag = dynamicMag
 
                 while (stepTimestampsMs.isNotEmpty() && nowMs - stepTimestampsMs.first() > 10_000L) {
                     stepTimestampsMs.removeFirst()
                 }
-                evaluateFusion(nowMs)
+
+                val snap = evaluateFusion(nowMs)
+
+                // 气压海拔爬升门控：有气压计时，只有「确认正在上楼」才打拍记步，彻底屏蔽下楼和平地走路！
+                if (detectedValidUpwardStep) {
+                    val allowClimbBeat = if (hasBarometer) {
+                        snap.motionState == ClimbMotionState.CLIMBING_UP
+                    } else {
+                        true
+                    }
+                    if (allowClimbBeat) {
+                        val instantSpm = if (stepTimestampsMs.size >= 2) {
+                            val spanSec = ((stepTimestampsMs.last() - stepTimestampsMs.first()) / 1000.0).coerceAtLeast(0.8)
+                            (((stepTimestampsMs.size - 1) / spanSec) * 60.0).toInt().coerceIn(24, 155)
+                        } else {
+                            60
+                        }
+                        onRealStepDetected?.invoke(instantSpm)
+                    }
+                }
             }
         }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
-    private fun evaluateFusion(nowMs: Long) {
-        val verticalSpeed = if (altitudeWindow.size >= 2) {
+    private fun evaluateFusion(nowMs: Long): SensorFusionSnapshot {
+        val (verticalSpeed, altitudeDelta) = if (altitudeWindow.size >= 2) {
             val first = altitudeWindow.first()
             val last = altitudeWindow.last()
-            val dtSec = ((last.first - first.first) / 1000f).coerceAtLeast(0.5f)
-            (last.second - first.second) / dtSec
+            val dtSec = ((last.first - first.first) / 1000f).coerceAtLeast(0.6f)
+            val delta = last.second - first.second
+            (delta / dtSec) to delta
         } else {
-            0f
+            0f to 0f
         }
 
         val isWalking = (nowMs - lastStepPeakMs) <= 2200L && stepTimestampsMs.size >= 2
         val actualSpm = if (stepTimestampsMs.size >= 3) {
             val spanSec = ((stepTimestampsMs.last() - stepTimestampsMs.first()) / 1000.0).coerceAtLeast(1.0)
-            (((stepTimestampsMs.size - 1) / spanSec) * 60.0).toInt().coerceIn(0, 200)
+            (((stepTimestampsMs.size - 1) / spanSec) * 60.0).toInt().coerceIn(0, 180)
         } else {
             0
+        }
+
+        // 三态运动识别：上楼 / 下楼 / 平地走 / 静止
+        val motionState = when {
+            !isWalking -> ClimbMotionState.IDLE
+            !hasBarometer -> ClimbMotionState.CLIMBING_UP
+            verticalSpeed <= -0.07f || altitudeDelta <= -0.16f -> ClimbMotionState.DESCENDING
+            verticalSpeed >= 0.07f || altitudeDelta >= 0.16f -> ClimbMotionState.CLIMBING_UP
+            else -> ClimbMotionState.FLAT_WALKING
         }
 
         // 1. 全自动乘梯判定：未迈步 + 气压急速升高（快速下降 <= -1.15 m/s）
@@ -181,15 +226,24 @@ class StairSensorFusionEngine(context: Context) : SensorEventListener {
         val highImpactRecent = (nowMs - lastHighImpactMs) <= 4000L
         val stairDescentDetected = descendingByFoot && highImpactRecent && (nowMs - descentStartMs) >= 3500L
 
-        _snapshot.value = SensorFusionSnapshot(
+        val snap = SensorFusionSnapshot(
             hasBarometer = hasBarometer,
             pressureHpa = lastPressureHpa,
             verticalSpeedMps = verticalSpeed,
             isWalking = isWalking,
             actualSpm = actualSpm,
+            motionState = motionState,
             elevatorDetected = elevatorDetected,
             stairDescentDetected = stairDescentDetected,
             climbingResumed = climbingResumed,
         )
+        _snapshot.value = snap
+        return snap
+    }
+
+    companion object {
+        private const val STEP_PEAK_THRESHOLD = 2.15f
+        private const val STEP_REARM_THRESHOLD = 1.15f
+        private const val MIN_STEP_INTERVAL_MS = 460L
     }
 }

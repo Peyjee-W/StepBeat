@@ -210,7 +210,7 @@ private fun StepBeatAppRoot(
     // 应用版本更新提示状态 + 铃铛未读红点持久化（点击后切页/重启不再重复亮起，直到新版本到来）
     val currentAppVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
     val currentVersionChangelog = remember {
-        "• 全新双节拍模式自由切换：「🎵 听节拍爬楼」与「👟 爬一阶打一拍」；\n• 随步打拍模式实时感应你的每一步，每爬一个台阶自动触发清脆节拍声、震动、同心波纹与计步；\n• 运动中随时可一键无缝切换两种模式，支持手动点按「记一阶 +1」。"
+        "• 重构随步打拍算法（低通滤波 + 施密特迟滞 + 460ms 不应期），彻底修复「上一个台阶计两步」；\n• 新增气压海拔爬升门控，自动屏蔽平地行走与步行下楼误计步，仅在真实上楼时打拍；\n• 修复随步模式静止时热量虚增、自动降档误触发与通知栏状态文案显示。"
     }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var hasAutoCheckedUpdate by remember { mutableStateOf(false) }

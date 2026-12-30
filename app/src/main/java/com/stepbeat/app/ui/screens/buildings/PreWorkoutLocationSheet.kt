@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -233,12 +234,12 @@ fun PreWorkoutLocationSheet(
                         color = colors.pastelLavender,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .heightIn(min = 46.dp)
                             .clip(StepBeatRadii.Pill)
                             .clickable { creatingNew = true },
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("+ 一键存为当前位置", style = MaterialTheme.typography.labelLarge, color = colors.inkBlack)
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            Text("+ 一键存为当前位置", style = MaterialTheme.typography.labelLarge, color = colors.inkBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -249,7 +250,7 @@ fun PreWorkoutLocationSheet(
                     color = colors.inkBlack,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .heightIn(min = 56.dp)
                         .clip(StepBeatRadii.Pill)
                         .clickable {
                             val chosen = selectedBuilding
@@ -263,7 +264,7 @@ fun PreWorkoutLocationSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

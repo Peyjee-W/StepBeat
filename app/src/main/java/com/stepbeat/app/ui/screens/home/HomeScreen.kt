@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -242,7 +243,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(186.dp)
+                .heightIn(min = 186.dp)
                 .squishyPress(heroInteraction, pressedScale = 0.97f)
                 .clip(StepBeatRadii.HeroCard)
                 .background(colors.periwinkle)
@@ -985,7 +986,7 @@ private fun FeaturedCourseCard(
     val colors = StepBeatTheme.colors
     Surface(
         modifier = modifier
-            .height(206.dp)
+            .heightIn(min = 206.dp)
             .clip(StepBeatRadii.StandardCard)
             .clickable(onClick = onClick),
         shape = StepBeatRadii.StandardCard,
@@ -993,7 +994,7 @@ private fun FeaturedCourseCard(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(15.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {

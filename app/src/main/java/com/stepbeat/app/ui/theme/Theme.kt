@@ -11,9 +11,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -191,8 +193,15 @@ object StepBeatTheme {
 fun StepBeatTheme(
     content: @Composable () -> Unit,
 ) {
+    val currentDensity = LocalDensity.current
+    val adaptiveDensity = Density(
+        density = currentDensity.density,
+        // 允许系统正常/大号字体自然放大（最高 1.35x），同时避免极端 2.0x 老年字号把多列卡片和底栏撑裂
+        fontScale = currentDensity.fontScale.coerceIn(0.85f, 1.35f),
+    )
     CompositionLocalProvider(
-        LocalStepBeatColors provides StepBeatExtendedColors()
+        LocalStepBeatColors provides StepBeatExtendedColors(),
+        LocalDensity provides adaptiveDensity,
     ) {
         MaterialTheme(
             colorScheme = StepBeatLightColorScheme,

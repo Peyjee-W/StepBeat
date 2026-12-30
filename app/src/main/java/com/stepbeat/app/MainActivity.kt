@@ -210,7 +210,7 @@ private fun StepBeatAppRoot(
     // 应用版本更新提示状态 + 铃铛未读红点持久化（点击后切页/重启不再重复亮起，直到新版本到来）
     val currentAppVersion = remember { AppUpdateChecker.getCurrentVersionName(context) }
     val currentVersionChangelog = remember {
-        "• 升级工业级四传感器融合台阶计数引擎（重力轴垂直投影 + 硬件步态传感器 + 二维卡尔曼气压高度滤波）；\n• 新增陀螺仪竖直偏航角拐弯识别：自动过滤楼梯间 90°/180° 拐弯平台上的平地步数；\n• 新增滞回状态机与起步首阶补偿，减少漏计与误计；设置页实时诊断新增姿态与拐弯角度显示。"
+        "• 全面适配系统大号字体与自适应排版：将首页主卡、精选卡片、底栏胶囊、运动仪表盘按键、战报数据卡及各弹窗按钮由固定高度升级为最小高度弹性自适应（heightIn），字号放大时卡片与按钮自动舒展不裁切；\n• 新增全局智能字体缩放护栏（0.85x–1.35x），兼顾大字清晰阅读与多列布局稳定性；\n• 排查并加固多处单行溢出与间距细节，防止长文本截断或错位。"
     }
     var pendingUpdateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var hasAutoCheckedUpdate by remember { mutableStateOf(false) }

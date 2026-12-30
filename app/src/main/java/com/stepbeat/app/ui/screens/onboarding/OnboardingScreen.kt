@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -156,7 +157,7 @@ fun OnboardingScreen(
             color = colors.inkBlack,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
+                .heightIn(min = 58.dp)
                 .clip(StepBeatRadii.Pill)
                 .clickable {
                     if (pagerState.currentPage < 2) {
@@ -166,7 +167,7 @@ fun OnboardingScreen(
                     }
                 },
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
                 Text(
                     text = if (pagerState.currentPage < 2) "继续了解 →" else "开启我的第一场爬楼",
                     style = MaterialTheme.typography.titleMedium,

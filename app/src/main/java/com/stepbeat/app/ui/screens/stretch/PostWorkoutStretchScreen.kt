@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -201,11 +202,11 @@ fun PostWorkoutStretchScreen(
                         color = colors.inkBlack,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp)
+                            .heightIn(min = 54.dp)
                             .clip(StepBeatRadii.Pill)
                             .clickable(onClick = onFinish),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 text = "完成并返回",
                                 style = MaterialTheme.typography.titleMedium,
@@ -315,11 +316,12 @@ fun PostWorkoutStretchScreen(
                     color = colors.inkBlack,
                     modifier = Modifier
                         .weight(1.3f)
-                        .height(56.dp)
+                        .heightIn(min = 56.dp)
                         .clip(StepBeatRadii.Pill)
                         .clickable { isRunning = !isRunning },
                 ) {
                     Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
@@ -343,7 +345,7 @@ fun PostWorkoutStretchScreen(
                     color = colors.subtleChipBg,
                     modifier = Modifier
                         .weight(1f)
-                        .height(56.dp)
+                        .heightIn(min = 56.dp)
                         .clip(StepBeatRadii.Pill)
                         .clickable {
                             if (stageIndex < STRETCH_STAGES.lastIndex) {
@@ -355,6 +357,7 @@ fun PostWorkoutStretchScreen(
                         },
                 ) {
                     Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {

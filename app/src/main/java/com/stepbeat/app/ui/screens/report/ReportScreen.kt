@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepbeat.app.core.health.TcxExporter
@@ -473,12 +475,12 @@ fun ReportScreen(
                 color = colors.pastelLavender,
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp)
+                    .heightIn(min = 44.dp)
                     .clip(StepBeatRadii.Pill)
                     .clickable { showStickerSheet = true },
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("✨ 透明贴纸", style = MaterialTheme.typography.labelMedium, color = colors.inkBlack)
+                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Text("✨ 透明贴纸", style = MaterialTheme.typography.labelMedium, color = colors.inkBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Surface(
@@ -486,12 +488,12 @@ fun ReportScreen(
                 color = colors.pastelApricot,
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp)
+                    .heightIn(min = 44.dp)
                     .clip(StepBeatRadii.Pill)
                     .clickable(onClick = onShareGhostChallenge),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("⚔️ 影子战书", style = MaterialTheme.typography.labelMedium, color = colors.inkBlack)
+                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Text("⚔️ 影子战书", style = MaterialTheme.typography.labelMedium, color = colors.inkBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Surface(
@@ -499,7 +501,7 @@ fun ReportScreen(
                 color = colors.pastelBlue,
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp)
+                    .heightIn(min = 44.dp)
                     .clip(StepBeatRadii.Pill)
                     .clickable {
                         val ok = TcxExporter.exportAndShareTcx(context, record)
@@ -508,8 +510,8 @@ fun ReportScreen(
                         }
                     },
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("📤 .TCX", style = MaterialTheme.typography.labelMedium, color = colors.inkBlack)
+                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                    Text("📤 .TCX", style = MaterialTheme.typography.labelMedium, color = colors.inkBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -520,12 +522,14 @@ fun ReportScreen(
             color = colors.inkBlack,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
+                .heightIn(min = 58.dp)
                 .clip(StepBeatRadii.Pill)
                 .clickable(onClick = onShareClick),
         ) {
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -727,15 +731,15 @@ private fun ReportKpiCard(
 ) {
     val colors = StepBeatTheme.colors
     Surface(
-        modifier = modifier.height(86.dp),
+        modifier = modifier.heightIn(min = 86.dp),
         shape = StepBeatRadii.MetricCard,
         color = bgColor,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(

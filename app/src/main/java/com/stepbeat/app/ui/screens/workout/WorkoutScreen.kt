@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepbeat.app.core.engine.LevelSpec
@@ -500,7 +502,7 @@ fun WorkoutScreen(
                     color = if (canStepDown) colors.apricotOrange else colors.apricotOrange.copy(alpha = 0.45f),
                     modifier = Modifier
                         .weight(downWeight)
-                        .height(70.dp)
+                        .heightIn(min = 70.dp)
                         .squishyPress(downInteraction, pressedScale = 0.95f)
                         .clip(StepBeatRadii.Pill)
                         .clickable(
@@ -511,7 +513,9 @@ fun WorkoutScreen(
                         ),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -519,10 +523,12 @@ fun WorkoutScreen(
                             text = if (isStepDriven) "记一阶 +1" else "降速 -",
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                             color = colors.inkBlack,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = if (isStepDriven) {
-                                "每步自动感应 · 也可点按"
+                                "每步感应 · 也可点按"
                             } else if (canStepDown) {
                                 "Level ${state.currentLevel - 1}"
                             } else {
@@ -530,6 +536,8 @@ fun WorkoutScreen(
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.inkBlack.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -539,7 +547,7 @@ fun WorkoutScreen(
                     color = if (canStepUp) colors.inkBlack else colors.inkBlack.copy(alpha = 0.45f),
                     modifier = Modifier
                         .weight(upWeight)
-                        .height(70.dp)
+                        .heightIn(min = 70.dp)
                         .squishyPress(upInteraction, pressedScale = 0.95f)
                         .clip(StepBeatRadii.Pill)
                         .clickable(
@@ -550,7 +558,9 @@ fun WorkoutScreen(
                         ),
                 ) {
                     Column(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -558,6 +568,8 @@ fun WorkoutScreen(
                             text = if (isStepDriven) "切回跟拍" else "加速 +",
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                             color = StepBeatPalette.PureWhite,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = if (isStepDriven) {
@@ -569,6 +581,8 @@ fun WorkoutScreen(
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = StepBeatPalette.PureWhite.copy(alpha = 0.80f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -585,11 +599,12 @@ fun WorkoutScreen(
                         color = colors.inkBlack,
                         modifier = Modifier
                             .weight(1.2f)
-                            .height(46.dp)
+                            .heightIn(min = 46.dp)
                             .clip(StepBeatRadii.Pill)
                             .clickable(onClick = onResume),
                     ) {
                         Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
@@ -613,11 +628,12 @@ fun WorkoutScreen(
                         color = colors.pastelApricot,
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .heightIn(min = 46.dp)
                             .clip(StepBeatRadii.Pill)
                             .clickable { showFinishDialog = true },
                     ) {
                         Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
@@ -648,7 +664,7 @@ fun WorkoutScreen(
                         color = colors.pastelLavender,
                         modifier = Modifier
                             .weight(1.15f)
-                            .height(44.dp)
+                            .heightIn(min = 44.dp)
                             .clip(StepBeatRadii.Pill)
                             .clickable {
                                 if (state.phase == WorkoutPhase.ELEVATOR_BUFFER) {
@@ -659,7 +675,7 @@ fun WorkoutScreen(
                             },
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
@@ -679,6 +695,7 @@ fun WorkoutScreen(
                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                                 color = colors.inkBlack,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -706,12 +723,12 @@ fun WorkoutScreen(
                         border = BorderStroke(1.dp, colors.cardBorder),
                         modifier = Modifier
                             .weight(0.95f)
-                            .height(44.dp)
+                            .heightIn(min = 44.dp)
                             .clip(StepBeatRadii.Pill)
                             .clickable(onClick = onCycleTimbre),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
@@ -727,6 +744,7 @@ fun WorkoutScreen(
                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                                 color = colors.inkBlack,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -855,14 +873,14 @@ private fun MetricMacaronCard(
 ) {
     val colors = StepBeatTheme.colors
     Surface(
-        modifier = modifier.height(74.dp),
+        modifier = modifier.heightIn(min = 74.dp),
         shape = StepBeatRadii.MetricCard,
         color = backgroundColor,
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             icon()

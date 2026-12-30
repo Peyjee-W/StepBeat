@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.stepbeat.app.ui.theme.StepBeatPalette
@@ -202,12 +204,12 @@ fun FoodBurnRewardDialog(
                         color = colors.subtleChipBg,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .clip(StepBeatRadii.Pill)
                             .clickable(onClick = onSwitchFood),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("换个食物看看", style = MaterialTheme.typography.labelLarge, color = colors.inkBlack)
+                        Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            Text("换个食物看看", style = MaterialTheme.typography.labelLarge, color = colors.inkBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -216,12 +218,12 @@ fun FoodBurnRewardDialog(
                         color = colors.inkBlack,
                         modifier = Modifier
                             .weight(1.25f)
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .clip(StepBeatRadii.Pill)
                             .clickable(onClick = onAccept),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("收下成就，查看战报", style = MaterialTheme.typography.labelLarge, color = StepBeatPalette.PureWhite)
+                        Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            Text("收下成就，查看战报", style = MaterialTheme.typography.labelLarge, color = StepBeatPalette.PureWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

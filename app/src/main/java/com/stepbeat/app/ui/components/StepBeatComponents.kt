@@ -35,11 +35,14 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,6 +80,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stepbeat.app.domain.model.PacingMode
@@ -128,23 +132,29 @@ fun StepBeatBottomBar(
                     label = "dock_pill_offset",
                 )
 
-                // 丝滑滑移的纯黑液态胶囊底座
                 Box(
                     modifier = Modifier
-                        .offset(x = pillOffset)
-                        .width(slotWidth)
-                        .height(54.dp)
-                        .padding(horizontal = 6.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(colors.inkBlack),
-                )
-
-                Row(
-                    modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .height(IntrinsicSize.Min),
                 ) {
+                    // 丝滑滑移的纯黑液态胶囊底座（随大字体自适应行高）
+                    Box(
+                        modifier = Modifier
+                            .offset(x = pillOffset)
+                            .width(slotWidth)
+                            .fillMaxHeight()
+                            .padding(horizontal = 6.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(colors.inkBlack),
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                     tabs.forEach { tab ->
                         val selected = tab == currentTab
                         val iconScale by animateFloatAsState(
@@ -196,10 +206,13 @@ fun StepBeatBottomBar(
                                     text = tab.label,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = contentColor,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -393,12 +406,12 @@ fun MetronomePulseCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(216.dp)
+            .heightIn(min = 216.dp)
             .clip(StepBeatRadii.HeroCard)
             .background(animatedCardColor),
     ) {
         // 流动柔光氛围层 + 同心圆白环 + 动态扩散脉冲环
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.matchParentSize()) {
             val auraCenter = Offset(size.width * auraShift, size.height * 0.28f)
             drawCircle(
                 brush = Brush.radialGradient(
@@ -451,7 +464,7 @@ fun MetronomePulseCard(
         // 整层里程碑星星粒子爆发
         MilestoneStarBurst(
             triggerKey = floorBurstCounter,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.matchParentSize(),
         )
 
         // 左右两侧极简手绘黑白矢量线条装饰（随节拍微脉冲）
@@ -475,11 +488,12 @@ fun MetronomePulseCard(
                 .size(width = 78.dp, height = 112.dp),
         )
 
-        // 中央内容区
+        // 中央内容区（随大号字体自动撑高，不截断文字）
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(vertical = 16.dp),
+                .fillMaxWidth()
+                .heightIn(min = 216.dp)
+                .padding(vertical = 16.dp, horizontal = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -651,11 +665,13 @@ fun HoldToConfirmPill(
         border = borderColor?.let { BorderStroke(1.dp, it) },
     ) {
         Box(
-            modifier = Modifier.height(44.dp),
+            modifier = Modifier
+                .heightIn(min = 44.dp)
+                .fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
             if (progress.value > 0f) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(modifier = Modifier.matchParentSize()) {
                     val p = progress.value
                     // 内部柔和蓄力填充
                     drawRoundRect(
@@ -676,7 +692,7 @@ fun HoldToConfirmPill(
                 }
             }
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -689,6 +705,7 @@ fun HoldToConfirmPill(
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
                     color = contentColor,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -230,7 +231,7 @@ fun BuddyHubScreen(
                             shape = StepBeatRadii.Pill,
                             color = colors.inkBlack,
                             modifier = Modifier
-                                .height(50.dp)
+                                .heightIn(min = 50.dp)
                                 .clip(StepBeatRadii.Pill)
                                 .clickable {
                                     if (buddyCodeInput.isNotBlank()) {
@@ -239,8 +240,8 @@ fun BuddyHubScreen(
                                     }
                                 },
                         ) {
-                            Box(modifier = Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                                Text("加搭子", style = MaterialTheme.typography.labelLarge, color = StepBeatPalette.PureWhite)
+                            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text("加搭子", style = MaterialTheme.typography.labelLarge, color = StepBeatPalette.PureWhite, maxLines = 1)
                             }
                         }
                     }
@@ -265,11 +266,11 @@ fun BuddyHubScreen(
                         color = colors.inkBlack,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .heightIn(min = 48.dp)
                             .clip(StepBeatRadii.Pill)
                             .clickable(onClick = onCreateCoClimbRoom),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
                             Text("创建共爬房间并开练 →", style = MaterialTheme.typography.labelLarge, color = StepBeatPalette.PureWhite)
                         }
                     }
@@ -290,7 +291,7 @@ fun BuddyHubScreen(
                             shape = StepBeatRadii.Pill,
                             color = StepBeatPalette.CardSurface,
                             modifier = Modifier
-                                .height(50.dp)
+                                .heightIn(min = 50.dp)
                                 .clip(StepBeatRadii.Pill)
                                 .clickable {
                                     if (roomCodeInput.length == 4) {
@@ -299,8 +300,8 @@ fun BuddyHubScreen(
                                     }
                                 },
                         ) {
-                            Box(modifier = Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                                Text("加入房间", style = MaterialTheme.typography.labelLarge, color = colors.inkBlack)
+                            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text("加入房间", style = MaterialTheme.typography.labelLarge, color = colors.inkBlack, maxLines = 1)
                             }
                         }
                     }
@@ -337,7 +338,7 @@ fun BuddyHubScreen(
                             shape = StepBeatRadii.Pill,
                             color = colors.inkBlack,
                             modifier = Modifier
-                                .height(50.dp)
+                                .heightIn(min = 50.dp)
                                 .clip(StepBeatRadii.Pill)
                                 .clickable {
                                     if (ghostCodeInput.isNotBlank()) {
@@ -346,8 +347,8 @@ fun BuddyHubScreen(
                                     }
                                 },
                         ) {
-                            Box(modifier = Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                                Text("迎战 →", style = MaterialTheme.typography.labelLarge, color = StepBeatPalette.PureWhite)
+                            Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text("迎战 →", style = MaterialTheme.typography.labelLarge, color = StepBeatPalette.PureWhite, maxLines = 1)
                             }
                         }
                     }
